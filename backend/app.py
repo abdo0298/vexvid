@@ -34,7 +34,8 @@ PLATFORMS = {
     "tiktok.com": "TikTok",
     "x.com": "X",
     "twitter.com": "X",
-    "pinterest.com": "Pinterest"
+    "pinterest.com": "Pinterest",
+"pin.it": "Pinterest"
 }
 
 
