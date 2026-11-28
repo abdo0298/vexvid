@@ -1,0 +1,322 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="VexVid - A simple video processing platform.">
+  <title>VexVid - Video Downloader</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: Arial, sans-serif;
+      background: #f7f9fc;
+      color: #17243a;
+      min-height: 100vh;
+    }
+
+    header {
+      background: white;
+      border-bottom: 1px solid #e8edf4;
+      padding: 20px 7%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .logo {
+      font-size: 27px;
+      font-weight: 800;
+      color: #2563eb;
+      letter-spacing: -1px;
+    }
+
+    .logo span {
+      color: #17243a;
+    }
+
+    .tag {
+      color: #64748b;
+      font-size: 13px;
+    }
+
+    main {
+      max-width: 760px;
+      margin: 75px auto;
+      padding: 20px;
+      text-align: center;
+    }
+
+    .label {
+      display: inline-block;
+      padding: 8px 15px;
+      background: #eaf1ff;
+      color: #2563eb;
+      border-radius: 30px;
+      font-size: 12px;
+      font-weight: bold;
+      margin-bottom: 25px;
+    }
+
+    h1 {
+      font-size: clamp(34px, 7vw, 52px);
+      line-height: 1.15;
+      margin-bottom: 18px;
+      letter-spacing: -2px;
+    }
+
+    h1 span {
+      color: #2563eb;
+    }
+
+    .subtitle {
+      color: #64748b;
+      font-size: 16px;
+      line-height: 1.7;
+      max-width: 530px;
+      margin: 0 auto 35px;
+    }
+
+    .platforms {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 25px;
+    }
+
+    .platform {
+      background: white;
+      border: 1px solid #e2e8f0;
+      padding: 10px 15px;
+      border-radius: 9px;
+      color: #475569;
+      font-size: 13px;
+      font-weight: bold;
+    }
+
+    .download-box {
+      background: white;
+      padding: 12px;
+      border: 1px solid #e2e8f0;
+      border-radius: 15px;
+      display: flex;
+      gap: 10px;
+      box-shadow: 0 12px 35px rgba(30, 60, 100, .06);
+    }
+
+    input {
+      flex: 1;
+      min-width: 0;
+      border: none;
+      outline: none;
+      padding: 14px;
+      font-size: 15px;
+      color: #17243a;
+    }
+
+    input::placeholder {
+      color: #94a3b8;
+    }
+
+    button {
+      background: #2563eb;
+      color: white;
+      border: none;
+      padding: 14px 22px;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background: #1d4ed8;
+    }
+
+    button:disabled {
+      opacity: .6;
+    }
+
+    #message {
+      margin-top: 20px;
+      font-size: 14px;
+      color: #2563eb;
+      min-height: 25px;
+    }
+
+    .features {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 15px;
+      margin-top: 65px;
+    }
+
+    .feature {
+      background: white;
+      padding: 23px 12px;
+      border: 1px solid #e8edf4;
+      border-radius: 13px;
+    }
+
+    .feature .icon {
+      font-size: 25px;
+      margin-bottom: 12px;
+    }
+
+    .feature h3 {
+      font-size: 14px;
+      margin-bottom: 8px;
+    }
+
+    .feature p {
+      font-size: 12px;
+      line-height: 1.6;
+      color: #64748b;
+    }
+
+    footer {
+      text-align: center;
+      padding: 30px 15px;
+      border-top: 1px solid #e8edf4;
+      color: #94a3b8;
+      font-size: 12px;
+      line-height: 2;
+    }
+
+    footer a {
+      color: #64748b;
+      text-decoration: none;
+      margin: 0 8px;
+    }
+
+    @media (max-width: 550px) {
+      main {
+        margin: 45px auto;
+      }
+
+      .download-box {
+        flex-direction: column;
+      }
+
+      button {
+        width: 100%;
+      }
+
+      .features {
+        grid-template-columns: 1fr;
+        margin-top: 40px;
+      }
+
+      header {
+        padding: 17px 5%;
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+  <header>
+    <div class="logo">Vex<span>Vid</span></div>
+    <div class="tag">VIDEO PLATFORM</div>
+  </header>
+
+  <main>
+    <div class="label">✦ SIMPLE VIDEO EXPERIENCE</div>
+
+    <h1>Video downloads,<br><span>made simple.</span></h1>
+
+    <p class="subtitle">
+      Paste a video link to get started.
+      A simple and convenient video processing experience.
+    </p>
+
+    <div class="platforms">
+      <div class="platform">Instagram</div>
+      <div class="platform">YouTube</div>
+      <div class="platform">Facebook</div>
+      <div class="platform">TikTok</div>
+    </div>
+
+    <div class="download-box">
+      <input
+        type="url"
+        id="videoUrl"
+        placeholder="Paste your video URL here..."
+      >
+      <button id="processBtn" onclick="processVideo()">
+        Process Video →
+      </button>
+    </div>
+
+    <div id="message"></div>
+
+    <section class="features">
+      <div class="feature">
+        <div class="icon">⚡</div>
+        <h3>Fast Experience</h3>
+        <p>Simple and easy-to-use interface.</p>
+      </div>
+
+      <div class="feature">
+        <div class="icon">🌐</div>
+        <h3>Multiple Platforms</h3>
+        <p>Designed for a connected video experience.</p>
+      </div>
+
+      <div class="feature">
+        <div class="icon">📱</div>
+        <h3>Mobile Friendly</h3>
+        <p>Works across phones and desktop screens.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <p>© 2026 VexVid. All rights reserved.</p>
+    <p>
+      <a href="#">About</a>
+      <a href="#">Privacy</a>
+      <a href="#">Terms</a>
+      <a href="#">Contact</a>
+    </p>
+  </footer>
+
+  <script>
+    function processVideo() {
+      const input = document.getElementById("videoUrl");
+      const message = document.getElementById("message");
+      const button = document.getElementById("processBtn");
+
+      const url = input.value.trim();
+
+      if (!url) {
+        message.textContent = "Please paste a video URL first.";
+        return;
+      }
+
+      try {
+        const parsed = new URL(url);
+
+        if (parsed.protocol !== "https:" &&
+            parsed.protocol !== "http:") {
+          throw new Error("Invalid URL");
+        }
+
+        message.textContent =
+          "Demo mode: Video processing API is not connected yet.";
+
+      } catch (error) {
+        message.textContent = "Please enter a valid URL.";
+      }
+    }
+  </script>
+
+</body>
+</html>
