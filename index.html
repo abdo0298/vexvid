@@ -2,321 +2,530 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="VexVid - A simple video processing platform.">
-  <title>VexVid - Video Downloader</title>
-  <style>
-    * {
-      margin: 0;
-      padding: 0;
-      box-sizing: border-box;
-    }
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="VexVid - Download videos from supported platforms.">
+<title>VexVid - Video Downloader</title>
 
-    body {
-      font-family: Arial, sans-serif;
-      background: #f7f9fc;
-      color: #17243a;
-      min-height: 100vh;
-    }
+<style>
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
 
-    header {
-      background: white;
-      border-bottom: 1px solid #e8edf4;
-      padding: 20px 7%;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
+body {
+  font-family: Arial, sans-serif;
+  background: #f7f9fc;
+  color: #17243a;
+  min-height: 100vh;
+}
 
-    .logo {
-      font-size: 27px;
-      font-weight: 800;
-      color: #2563eb;
-      letter-spacing: -1px;
-    }
+header {
+  background: white;
+  border-bottom: 1px solid #e8edf4;
+  padding: 20px 7%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
 
-    .logo span {
-      color: #17243a;
-    }
+.logo {
+  font-size: 27px;
+  font-weight: 800;
+  color: #2563eb;
+  letter-spacing: -1px;
+}
 
-    .tag {
-      color: #64748b;
-      font-size: 13px;
-    }
+.logo span {
+  color: #17243a;
+}
 
-    main {
-      max-width: 760px;
-      margin: 75px auto;
-      padding: 20px;
-      text-align: center;
-    }
+.tag {
+  color: #64748b;
+  font-size: 13px;
+}
 
-    .label {
-      display: inline-block;
-      padding: 8px 15px;
-      background: #eaf1ff;
-      color: #2563eb;
-      border-radius: 30px;
-      font-size: 12px;
-      font-weight: bold;
-      margin-bottom: 25px;
-    }
+main {
+  max-width: 760px;
+  margin: 65px auto;
+  padding: 20px;
+  text-align: center;
+}
 
-    h1 {
-      font-size: clamp(34px, 7vw, 52px);
-      line-height: 1.15;
-      margin-bottom: 18px;
-      letter-spacing: -2px;
-    }
+.label {
+  display: inline-block;
+  padding: 8px 15px;
+  background: #eaf1ff;
+  color: #2563eb;
+  border-radius: 30px;
+  font-size: 12px;
+  font-weight: bold;
+  margin-bottom: 25px;
+}
 
-    h1 span {
-      color: #2563eb;
-    }
+h1 {
+  font-size: clamp(34px, 7vw, 52px);
+  line-height: 1.15;
+  margin-bottom: 18px;
+  letter-spacing: -2px;
+}
 
-    .subtitle {
-      color: #64748b;
-      font-size: 16px;
-      line-height: 1.7;
-      max-width: 530px;
-      margin: 0 auto 35px;
-    }
+h1 span {
+  color: #2563eb;
+}
 
-    .platforms {
-      display: flex;
-      justify-content: center;
-      flex-wrap: wrap;
-      gap: 10px;
-      margin-bottom: 25px;
-    }
+.subtitle {
+  color: #64748b;
+  font-size: 16px;
+  line-height: 1.7;
+  max-width: 530px;
+  margin: 0 auto 30px;
+}
 
-    .platform {
-      background: white;
-      border: 1px solid #e2e8f0;
-      padding: 10px 15px;
-      border-radius: 9px;
-      color: #475569;
-      font-size: 13px;
-      font-weight: bold;
-    }
+.platforms {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 25px;
+}
 
-    .download-box {
-      background: white;
-      padding: 12px;
-      border: 1px solid #e2e8f0;
-      border-radius: 15px;
-      display: flex;
-      gap: 10px;
-      box-shadow: 0 12px 35px rgba(30, 60, 100, .06);
-    }
+.platform {
+  background: white;
+  border: 1px solid #e2e8f0;
+  padding: 10px 15px;
+  border-radius: 9px;
+  color: #475569;
+  font-size: 13px;
+  font-weight: bold;
+}
 
-    input {
-      flex: 1;
-      min-width: 0;
-      border: none;
-      outline: none;
-      padding: 14px;
-      font-size: 15px;
-      color: #17243a;
-    }
+.download-box {
+  background: white;
+  padding: 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 15px;
+  display: flex;
+  gap: 10px;
+  box-shadow: 0 12px 35px rgba(30, 60, 100, .06);
+}
 
-    input::placeholder {
-      color: #94a3b8;
-    }
+input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  padding: 14px;
+  font-size: 15px;
+  color: #17243a;
+}
 
-    button {
-      background: #2563eb;
-      color: white;
-      border: none;
-      padding: 14px 22px;
-      border-radius: 10px;
-      font-size: 14px;
-      font-weight: bold;
-      cursor: pointer;
-    }
+input::placeholder {
+  color: #94a3b8;
+}
 
-    button:hover {
-      background: #1d4ed8;
-    }
+button {
+  background: #2563eb;
+  color: white;
+  border: none;
+  padding: 14px 22px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: bold;
+  cursor: pointer;
+}
 
-    button:disabled {
-      opacity: .6;
-    }
+button:hover {
+  background: #1d4ed8;
+}
 
-    #message {
-      margin-top: 20px;
-      font-size: 14px;
-      color: #2563eb;
-      min-height: 25px;
-    }
+button:disabled {
+  opacity: .6;
+  cursor: not-allowed;
+}
 
-    .features {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 15px;
-      margin-top: 65px;
-    }
+#message {
+  margin-top: 20px;
+  font-size: 14px;
+  color: #2563eb;
+  min-height: 25px;
+  line-height: 1.6;
+}
 
-    .feature {
-      background: white;
-      padding: 23px 12px;
-      border: 1px solid #e8edf4;
-      border-radius: 13px;
-    }
+#result {
+  display: none;
+  background: white;
+  border: 1px solid #e2e8f0;
+  border-radius: 15px;
+  padding: 18px;
+  margin-top: 25px;
+  text-align: left;
+  box-shadow: 0 12px 35px rgba(30, 60, 100, .06);
+}
 
-    .feature .icon {
-      font-size: 25px;
-      margin-bottom: 12px;
-    }
+#thumbnail {
+  width: 100%;
+  max-height: 280px;
+  object-fit: cover;
+  border-radius: 10px;
+  margin-bottom: 15px;
+  background: #e2e8f0;
+}
 
-    .feature h3 {
-      font-size: 14px;
-      margin-bottom: 8px;
-    }
+#videoTitle {
+  font-size: 17px;
+  margin-bottom: 10px;
+  overflow-wrap: anywhere;
+}
 
-    .feature p {
-      font-size: 12px;
-      line-height: 1.6;
-      color: #64748b;
-    }
+#videoInfo {
+  font-size: 13px;
+  color: #64748b;
+  margin-bottom: 18px;
+}
 
-    footer {
-      text-align: center;
-      padding: 30px 15px;
-      border-top: 1px solid #e8edf4;
-      color: #94a3b8;
-      font-size: 12px;
-      line-height: 2;
-    }
+.quality-label {
+  display: block;
+  font-size: 13px;
+  font-weight: bold;
+  margin-bottom: 8px;
+}
 
-    footer a {
-      color: #64748b;
-      text-decoration: none;
-      margin: 0 8px;
-    }
+select {
+  width: 100%;
+  padding: 13px;
+  border: 1px solid #e2e8f0;
+  border-radius: 9px;
+  background: white;
+  font-size: 14px;
+  margin-bottom: 15px;
+  color: #17243a;
+}
 
-    @media (max-width: 550px) {
-      main {
-        margin: 45px auto;
-      }
+#downloadBtn {
+  width: 100%;
+}
 
-      .download-box {
-        flex-direction: column;
-      }
+.features {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 15px;
+  margin-top: 60px;
+}
 
-      button {
-        width: 100%;
-      }
+.feature {
+  background: white;
+  padding: 23px 12px;
+  border: 1px solid #e8edf4;
+  border-radius: 13px;
+}
 
-      .features {
-        grid-template-columns: 1fr;
-        margin-top: 40px;
-      }
+.feature .icon {
+  font-size: 25px;
+  margin-bottom: 12px;
+}
 
-      header {
-        padding: 17px 5%;
-      }
-    }
-  </style>
+.feature h3 {
+  font-size: 14px;
+  margin-bottom: 8px;
+}
+
+.feature p {
+  font-size: 12px;
+  line-height: 1.6;
+  color: #64748b;
+}
+
+footer {
+  text-align: center;
+  padding: 30px 15px;
+  border-top: 1px solid #e8edf4;
+  color: #94a3b8;
+  font-size: 12px;
+  line-height: 2;
+}
+
+@media (max-width: 550px) {
+  main {
+    margin: 40px auto;
+  }
+
+  .download-box {
+    flex-direction: column;
+  }
+
+  .download-box button {
+    width: 100%;
+  }
+
+  .features {
+    grid-template-columns: 1fr;
+    margin-top: 40px;
+  }
+
+  header {
+    padding: 17px 5%;
+  }
+}
+</style>
 </head>
 
 <body>
 
-  <header>
-    <div class="logo">Vex<span>Vid</span></div>
-    <div class="tag">VIDEO PLATFORM</div>
-  </header>
+<header>
+  <div class="logo">Vex<span>Vid</span></div>
+  <div class="tag">VIDEO PLATFORM</div>
+</header>
 
-  <main>
-    <div class="label">✦ SIMPLE VIDEO EXPERIENCE</div>
+<main>
 
-    <h1>Video downloads,<br><span>made simple.</span></h1>
+  <div class="label">✦ SIMPLE VIDEO EXPERIENCE</div>
 
-    <p class="subtitle">
-      Paste a video link to get started.
-      A simple and convenient video processing experience.
-    </p>
+  <h1>Video downloads,<br><span>made simple.</span></h1>
 
-    <div class="platforms">
-      <div class="platform">Instagram</div>
-      <div class="platform">YouTube</div>
-      <div class="platform">Facebook</div>
-      <div class="platform">TikTok</div>
+  <p class="subtitle">
+    Paste a video link to analyze and download it.
+    Fast and simple video processing.
+  </p>
+
+  <div class="platforms">
+    <div class="platform">Instagram</div>
+    <div class="platform">Facebook</div>
+    <div class="platform">TikTok</div>
+    <div class="platform">X</div>
+    <div class="platform">Pinterest</div>
+  </div>
+
+  <div class="download-box">
+    <input
+      type="url"
+      id="videoUrl"
+      placeholder="Paste your video URL here..."
+    >
+
+    <button id="processBtn" onclick="processVideo()">
+      Analyze Video →
+    </button>
+  </div>
+
+  <div id="message"></div>
+
+  <section id="result">
+
+    <img id="thumbnail" alt="Video thumbnail">
+
+    <h3 id="videoTitle"></h3>
+
+    <p id="videoInfo"></p>
+
+    <label class="quality-label" for="quality">
+      Select video quality
+    </label>
+
+    <select id="quality">
+      <option value="best">Best quality</option>
+      <option value="1080">1080p</option>
+      <option value="720">720p</option>
+      <option value="sd">SD (480p)</option>
+    </select>
+
+    <button id="downloadBtn" onclick="downloadVideo()">
+      Download Video ↓
+    </button>
+
+  </section>
+
+  <section class="features">
+
+    <div class="feature">
+      <div class="icon">⚡</div>
+      <h3>Fast Experience</h3>
+      <p>Simple and easy-to-use interface.</p>
     </div>
 
-    <div class="download-box">
-      <input
-        type="url"
-        id="videoUrl"
-        placeholder="Paste your video URL here..."
-      >
-      <button id="processBtn" onclick="processVideo()">
-        Process Video →
-      </button>
+    <div class="feature">
+      <div class="icon">🌐</div>
+      <h3>Multiple Platforms</h3>
+      <p>Support for multiple video platforms.</p>
     </div>
 
-    <div id="message"></div>
+    <div class="feature">
+      <div class="icon">📱</div>
+      <h3>Mobile Friendly</h3>
+      <p>Designed for phones and desktop screens.</p>
+    </div>
 
-    <section class="features">
-      <div class="feature">
-        <div class="icon">⚡</div>
-        <h3>Fast Experience</h3>
-        <p>Simple and easy-to-use interface.</p>
-      </div>
+  </section>
 
-      <div class="feature">
-        <div class="icon">🌐</div>
-        <h3>Multiple Platforms</h3>
-        <p>Designed for a connected video experience.</p>
-      </div>
+</main>
 
-      <div class="feature">
-        <div class="icon">📱</div>
-        <h3>Mobile Friendly</h3>
-        <p>Works across phones and desktop screens.</p>
-      </div>
-    </section>
-  </main>
+<footer>
+  <p>© 2026 VexVid. All rights reserved.</p>
+  <p>Download only videos you own or are authorized to download.</p>
+</footer>
 
-  <footer>
-    <p>© 2026 VexVid. All rights reserved.</p>
-    <p>
-      <a href="#">About</a>
-      <a href="#">Privacy</a>
-      <a href="#">Terms</a>
-      <a href="#">Contact</a>
-    </p>
-  </footer>
+<script>
+const API_URL = "https://vexvid.onrender.com";
 
-  <script>
-    function processVideo() {
-      const input = document.getElementById("videoUrl");
-      const message = document.getElementById("message");
-      const button = document.getElementById("processBtn");
+let currentVideoUrl = "";
 
-      const url = input.value.trim();
+function showMessage(text, color = "#2563eb") {
+  const message = document.getElementById("message");
+  message.textContent = text;
+  message.style.color = color;
+}
 
-      if (!url) {
-        message.textContent = "Please paste a video URL first.";
-        return;
-      }
+function getPlatform(url) {
+  const host = new URL(url).hostname.toLowerCase();
+
+  if (host === "instagram.com" || host.endsWith(".instagram.com")) return "Instagram";
+  if (host === "facebook.com" || host.endsWith(".facebook.com") || host === "fb.watch") return "Facebook";
+  if (host === "tiktok.com" || host.endsWith(".tiktok.com")) return "TikTok";
+  if (host === "x.com" || host.endsWith(".x.com") || host === "twitter.com" || host.endsWith(".twitter.com")) return "X";
+  if (host === "pinterest.com" || host.endsWith(".pinterest.com")) return "Pinterest";
+
+  return null;
+}
+
+async function processVideo() {
+  const input = document.getElementById("videoUrl");
+  const button = document.getElementById("processBtn");
+  const result = document.getElementById("result");
+
+  const url = input.value.trim();
+
+  result.style.display = "none";
+
+  if (!url) {
+    showMessage("Please paste a video URL first.", "#dc2626");
+    return;
+  }
+
+  try {
+    const parsed = new URL(url);
+
+    if (parsed.protocol !== "https:") {
+      throw new Error("Please enter a valid HTTPS link.");
+    }
+
+    const platform = getPlatform(url);
+
+    if (!platform) {
+      throw new Error("This platform is not currently supported.");
+    }
+
+    currentVideoUrl = url;
+
+    button.disabled = true;
+    button.textContent = "Analyzing...";
+    showMessage("Connecting to VexVid server...");
+
+    const response = await fetch(API_URL + "/api/analyze", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ url: url })
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.detail || "Could not analyze this video.");
+    }
+
+    document.getElementById("videoTitle").textContent =
+      data.title || "Video found";
+
+    document.getElementById("videoInfo").textContent =
+      platform + (data.duration ? " • " + data.duration + " seconds" : "");
+
+    const thumbnail = document.getElementById("thumbnail");
+
+    if (data.thumbnail) {
+      thumbnail.src = data.thumbnail;
+      thumbnail.style.display = "block";
+    } else {
+      thumbnail.style.display = "none";
+    }
+
+    result.style.display = "block";
+
+    showMessage("Video analyzed successfully. Choose a quality.");
+
+  } catch (error) {
+    showMessage(error.message || "Something went wrong.", "#dc2626");
+  } finally {
+    button.disabled = false;
+    button.textContent = "Analyze Video →";
+  }
+}
+
+async function downloadVideo() {
+  const button = document.getElementById("downloadBtn");
+  const quality = document.getElementById("quality").value;
+
+  if (!currentVideoUrl) {
+    showMessage("Please analyze a video first.", "#dc2626");
+    return;
+  }
+
+  button.disabled = true;
+  button.textContent = "Preparing video...";
+  showMessage("Downloading video. Please wait...");
+
+  try {
+    const response = await fetch(API_URL + "/api/download", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        url: currentVideoUrl,
+        quality: quality
+      })
+    });
+
+    if (!response.ok) {
+      let errorText = "Download failed.";
 
       try {
-        const parsed = new URL(url);
+        const errorData = await response.json();
+        errorText = errorData.detail || errorText;
+      } catch (_) {}
 
-        if (parsed.protocol !== "https:" &&
-            parsed.protocol !== "http:") {
-          throw new Error("Invalid URL");
-        }
-
-        message.textContent =
-          "Demo mode: Video processing API is not connected yet.";
-
-      } catch (error) {
-        message.textContent = "Please enter a valid URL.";
-      }
+      throw new Error(errorText);
     }
-  </script>
+
+    const blob = await response.blob();
+
+    if (!blob.size) {
+      throw new Error("The downloaded file is empty.");
+    }
+
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+
+    link.href = objectUrl;
+    link.download = "VexVid-video.mp4";
+
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 60000);
+
+    showMessage("Download started successfully!");
+
+  } catch (error) {
+    showMessage(error.message || "Download failed.", "#dc2626");
+  } finally {
+    button.disabled = false;
+    button.textContent = "Download Video ↓";
+  }
+}
+</script>
 
 </body>
 </html>
