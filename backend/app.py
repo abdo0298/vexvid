@@ -1,13 +1,19 @@
 
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
+from starlette.background import BackgroundTask
 from pydantic import BaseModel
 from urllib.parse import urlparse
 import yt_dlp
+import os
+import shutil
+import tempfile
+import glob
 
 app = FastAPI(
     title="VexVid API",
     description="Shared video processing engine",
-    version="0.2.0"
+    version="0.3.0"
 )
 
 PLATFORMS = {
@@ -25,6 +31,11 @@ PLATFORMS = {
 
 class AnalyzeRequest(BaseModel):
     url: str
+
+
+class DownloadRequest(BaseModel):
+    url: str
+    quality: str = "best"
 
 
 def detect_platform(url):
@@ -50,7 +61,7 @@ def home():
     return {
         "name": "VexVid API",
         "status": "running",
-        "version": "0.2.0"
+        "version": "0.3.0"
     }
 
 
@@ -61,9 +72,7 @@ def health():
 
 @app.post("/api/analyze")
 def analyze_video(request: AnalyzeRequest):
-
     url = request.url.strip()
-
     platform = detect_platform(url)
 
     if not platform:
@@ -82,10 +91,7 @@ def analyze_video(request: AnalyzeRequest):
 
     try:
         with yt_dlp.YoutubeDL(options) as ydl:
-            info = ydl.extract_info(
-                url,
-                download=False
-            )
+            info = ydl.extract_info(url, download=False)
 
         if not info:
             raise Exception("Video information unavailable")
@@ -120,3 +126,88 @@ def analyze_video(request: AnalyzeRequest):
             detail="Could not extract video: " + str(error)[:300]
         )
 
+
+@app.post("/api/download")
+def download_video(request: DownloadRequest):
+    url = request.url.strip()
+    platform = detect_platform(url)
+
+    if not platform:
+        raise HTTPException(
+            status_code=400,
+            detail="Unsupported or invalid URL"
+        )
+
+    quality_map = {
+        "sd": 480,
+        "720": 720,
+        "1080": 1080
+    }
+
+    quality = request.quality.lower().strip()
+
+    if quality not in ("sd", "720", "1080", "best"):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid quality. Choose sd, 720, 1080 or best"
+        )
+
+    if quality == "best":
+        format_selector = "best[acodec!=none]/best"
+    else:
+        height = quality_map[quality]
+        format_selector = (
+            f"best[height<={height}][acodec!=none]/"
+            f"best[height<={height}]"
+        )
+
+    temp_dir = tempfile.mkdtemp(prefix="vexvid_")
+
+    options = {
+        "format": format_selector,
+        "outtmpl": os.path.join(temp_dir, "%(title).80s.%(ext)s"),
+        "quiet": True,
+        "no_warnings": True,
+        "noplaylist": True,
+        "socket_timeout": 30,
+        "max_filesize": 200 * 1024 * 1024,
+        "merge_output_format": "mp4"
+    }
+
+    try:
+        with yt_dlp.YoutubeDL(options) as ydl:
+            ydl.extract_info(url, download=True)
+
+        files = glob.glob(os.path.join(temp_dir, "*"))
+
+        if not files:
+            raise Exception("Downloaded file not found")
+
+        filepath = max(files, key=os.path.getsize)
+
+        if os.path.getsize(filepath) > 200 * 1024 * 1024:
+            raise Exception("Video exceeds the 200 MB limit")
+
+        filename = os.path.basename(filepath)
+
+        return FileResponse(
+            path=filepath,
+            filename=filename,
+            media_type="video/mp4",
+            background=BackgroundTask(
+                shutil.rmtree,
+                temp_dir,
+                ignore_errors=True
+            )
+        )
+
+    except Exception as error:
+        shutil.rmtree(temp_dir, ignore_errors=True)
+
+        raise HTTPException(
+            status_code=422,
+            detail="Download failed: " + str(error)[:300]
+        )
+
+
+        
