@@ -19,6 +19,31 @@ body {
   background: #f7f9fc;
   color: #17243a;
   min-height: 100vh;
+  position: relative;
+  isolation: isolate;
+}
+
+/* THABET watermark */
+body::before {
+  content: "THABET";
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) rotate(-25deg);
+  font-size: clamp(65px, 15vw, 150px);
+  font-weight: 900;
+  letter-spacing: 12px;
+  color: rgba(37, 99, 235, 0.035);
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: -1;
+}
+
+header,
+main,
+footer {
+  position: relative;
+  z-index: 1;
 }
 
 header {
@@ -246,6 +271,18 @@ footer {
   line-height: 2;
 }
 
+/* Founder signature */
+.founder {
+  margin: 8px 0;
+  color: #64748b;
+  letter-spacing: 1px;
+}
+
+.founder strong {
+  color: #2563eb;
+  font-weight: 800;
+}
+
 @media (max-width: 550px) {
   main {
     margin: 40px auto;
@@ -362,6 +399,7 @@ footer {
 
 <footer>
   <p>© 2026 VexVid. All rights reserved.</p>
+  <p class="founder">Founded by <strong>THABET</strong></p>
   <p>Download only videos you own or are authorized to download.</p>
 </footer>
 
@@ -384,10 +422,10 @@ function getPlatform(url) {
   if (host === "tiktok.com" || host.endsWith(".tiktok.com")) return "TikTok";
   if (host === "x.com" || host.endsWith(".x.com") || host === "twitter.com" || host.endsWith(".twitter.com")) return "X";
   if (
-  host === "pinterest.com" ||
-  host.endsWith(".pinterest.com") ||
-  host === "pin.it"
-) return "Pinterest";
+    host === "pinterest.com" ||
+    host.endsWith(".pinterest.com") ||
+    host === "pin.it"
+  ) return "Pinterest";
 
   return null;
 }
