@@ -383,7 +383,11 @@ function getPlatform(url) {
   if (host === "facebook.com" || host.endsWith(".facebook.com") || host === "fb.watch") return "Facebook";
   if (host === "tiktok.com" || host.endsWith(".tiktok.com")) return "TikTok";
   if (host === "x.com" || host.endsWith(".x.com") || host === "twitter.com" || host.endsWith(".twitter.com")) return "X";
-  if (host === "pinterest.com" || host.endsWith(".pinterest.com")) return "Pinterest";
+  if (
+  host === "pinterest.com" ||
+  host.endsWith(".pinterest.com") ||
+  host === "pin.it"
+) return "Pinterest";
 
   return null;
 }
