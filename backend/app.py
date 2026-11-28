@@ -1,5 +1,6 @@
 
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 from pydantic import BaseModel
@@ -13,12 +14,20 @@ import glob
 app = FastAPI(
     title="VexVid API",
     description="Shared video processing engine",
-    version="0.3.0"
+    version="0.4.0"
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "https://vexvid.pages.dev"
+    ],
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["*"],
 )
 
 PLATFORMS = {
-    "youtube.com": "YouTube",
-    "youtu.be": "YouTube",
     "instagram.com": "Instagram",
     "facebook.com": "Facebook",
     "fb.watch": "Facebook",
@@ -61,7 +70,7 @@ def home():
     return {
         "name": "VexVid API",
         "status": "running",
-        "version": "0.3.0"
+        "version": "0.4.0"
     }
 
 
@@ -208,6 +217,3 @@ def download_video(request: DownloadRequest):
             status_code=422,
             detail="Download failed: " + str(error)[:300]
         )
-
-
-        
