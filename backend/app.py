@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 from urllib.parse import urlparse
 from collections import defaultdict, deque
 from threading import Lock, BoundedSemaphore
+from typing import Optional
 import yt_dlp
 import os
 import shutil
@@ -21,7 +22,7 @@ logger = logging.getLogger("vexvid")
 app = FastAPI(
     title="VexVid API",
     description="Shared video processing engine",
-    version="0.7.0"
+    version="0.8.0"
 )
 
 app.add_middleware(
@@ -139,6 +140,11 @@ class AnalyzeRequest(BaseModel):
 class DownloadRequest(BaseModel):
     url: str = Field(min_length=10, max_length=2048)
     quality: str = Field(default="best", max_length=10)
+    source_height: Optional[int] = Field(
+        default=None,
+        ge=200,
+        le=10000
+    )
 
 
 # Video analysis
@@ -178,7 +184,11 @@ def get_quality_map(info):
 
         current = quality_map.get(standard)
 
-        if current is None or abs(actual_height - standard) < abs(current - standard):
+        if (
+            current is None
+            or abs(actual_height - standard)
+            < abs(current - standard)
+        ):
             quality_map[standard] = actual_height
 
     return quality_map
@@ -204,7 +214,7 @@ def home():
     return {
         "name": "VexVid API",
         "status": "running",
-        "version": "0.7.0"
+        "version": "0.8.0"
     }
 
 
@@ -290,6 +300,14 @@ def download_video(
                 status_code=400,
                 detail="Invalid video quality"
             )
+    else:
+        standard_height = None
+
+    if request.source_height is not None and standard_height is None:
+        raise HTTPException(
+            status_code=400,
+            detail="A standard quality must be provided with source_height."
+        )
 
     if not download_semaphore.acquire(blocking=False):
         raise HTTPException(
@@ -308,12 +326,42 @@ def download_video(
 
         if quality == "best":
             format_selector = "bestvideo+bestaudio/best"
+
         else:
             quality_map = get_quality_map(info)
-            actual_height = quality_map.get(standard_height)
 
-            if actual_height is None:
-                raise Exception("Requested quality is unavailable")
+            if request.source_height is not None:
+                # Use the actual height sent by the website.
+                actual_height = request.source_height
+
+                # Verify that this height still exists for this video
+                # and belongs to the selected standard quality.
+                expected_height = quality_map.get(standard_height)
+
+                if expected_height != actual_height:
+                    raise HTTPException(
+                        status_code=409,
+                        detail=(
+                            "The selected video quality is no longer "
+                            "available. Please analyze the video again."
+                        )
+                    )
+
+            else:
+                # Backward compatibility with older website requests.
+                actual_height = quality_map.get(standard_height)
+
+                if actual_height is None:
+                    raise HTTPException(
+                        status_code=404,
+                        detail="Requested quality is unavailable."
+                    )
+
+            logger.info(
+                "Selected quality: %sp, actual source height: %sp",
+                standard_height,
+                actual_height
+            )
 
             format_selector = (
                 f"bestvideo[height={actual_height}]+bestaudio/"
@@ -365,6 +413,13 @@ def download_video(
                 temp_dir
             )
         )
+
+    except HTTPException:
+        if temp_dir:
+            shutil.rmtree(temp_dir, ignore_errors=True)
+
+        download_semaphore.release()
+        raise
 
     except Exception:
         logger.exception("Video download failed")
