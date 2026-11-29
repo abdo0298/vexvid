@@ -205,6 +205,7 @@ button:disabled {
   font-size: 13px;
   color: #64748b;
   margin-bottom: 18px;
+  line-height: 1.7;
 }
 
 .quality-label {
@@ -227,6 +228,54 @@ select {
 
 #downloadBtn {
   width: 100%;
+}
+
+#progressContainer {
+  display: none;
+  margin-top: 20px;
+  padding: 15px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+}
+
+.progress-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 11px;
+  font-size: 13px;
+  font-weight: bold;
+}
+
+#progressPercent {
+  color: #2563eb;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.progress-track {
+  width: 100%;
+  height: 10px;
+  background: #e2e8f0;
+  border-radius: 20px;
+  overflow: hidden;
+}
+
+#progressBar {
+  width: 0%;
+  height: 100%;
+  background: #2563eb;
+  border-radius: 20px;
+  transition: width .15s ease;
+}
+
+#progressDetails {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 9px;
+  font-size: 11px;
+  color: #64748b;
 }
 
 .features {
@@ -362,6 +411,24 @@ footer {
       Download Video ↓
     </button>
 
+    <div id="progressContainer">
+
+      <div class="progress-heading">
+        <span id="progressStatus">Downloading video...</span>
+        <span id="progressPercent">0%</span>
+      </div>
+
+      <div class="progress-track">
+        <div id="progressBar"></div>
+      </div>
+
+      <div id="progressDetails">
+        <span id="downloadedSize">0 MB</span>
+        <span id="totalSize">Calculating...</span>
+      </div>
+
+    </div>
+
   </section>
 
   <section class="features">
@@ -405,10 +472,48 @@ function showMessage(text, color = "#2563eb") {
   message.style.color = color;
 }
 
+function formatBytes(bytes) {
+  if (bytes === null || bytes === undefined ||
+      !Number.isFinite(Number(bytes)) || Number(bytes) <= 0) {
+    return "Unknown";
+  }
+
+  const mb = Number(bytes) / (1024 * 1024);
+
+  if (mb >= 1024) {
+    return (mb / 1024).toFixed(2) + " GB";
+  }
+
+  return mb.toFixed(2) + " MB";
+}
+
+function formatDuration(seconds) {
+  if (!Number.isFinite(Number(seconds))) {
+    return "Unknown";
+  }
+
+  const total = Math.floor(Number(seconds));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const secs = total % 60;
+
+  if (hours > 0) {
+    return hours + "h " + minutes + "m " + secs + "s";
+  }
+
+  if (minutes > 0) {
+    return minutes + "m " + secs + "s";
+  }
+
+  return secs + " seconds";
+}
+
 function getPlatform(url) {
   const host = new URL(url).hostname.toLowerCase();
 
-  if (host === "instagram.com" || host.endsWith(".instagram.com")) return "Instagram";
+  if (host === "instagram.com" || host.endsWith(".instagram.com")) {
+    return "Instagram";
+  }
 
   if (
     host === "facebook.com" ||
@@ -416,7 +521,9 @@ function getPlatform(url) {
     host === "fb.watch"
   ) return "Facebook";
 
-  if (host === "tiktok.com" || host.endsWith(".tiktok.com")) return "TikTok";
+  if (host === "tiktok.com" || host.endsWith(".tiktok.com")) {
+    return "TikTok";
+  }
 
   if (
     host === "x.com" ||
@@ -433,6 +540,26 @@ function getPlatform(url) {
 
   return null;
 }
+
+function updateSelectedSize() {
+  const select = document.getElementById("quality");
+  const option = select.options[select.selectedIndex];
+
+  if (!option) return;
+
+  const size = option.dataset.size;
+  const platform = document.getElementById("videoInfo");
+
+  const baseInfo = platform.dataset.baseInfo || "";
+
+  platform.textContent =
+    baseInfo + " • Size: " + formatBytes(size);
+}
+
+document.getElementById("quality").addEventListener(
+  "change",
+  updateSelectedSize
+);
 
 async function processVideo() {
   const input = document.getElementById("videoUrl");
@@ -493,8 +620,26 @@ async function processVideo() {
     document.getElementById("videoTitle").textContent =
       data.title || "Video found";
 
-    document.getElementById("videoInfo").textContent =
-      platform + (data.duration ? " • " + data.duration + " seconds" : "");
+    const videoInfo = document.getElementById("videoInfo");
+
+    const baseInfo =
+      platform + " • " + formatDuration(data.duration);
+
+    videoInfo.dataset.baseInfo = baseInfo;
+
+    data.available_qualities.forEach(item => {
+      const option = document.createElement("option");
+
+      option.value = String(item.source_height);
+      option.textContent = item.label;
+
+      option.dataset.quality = String(item.value);
+      option.dataset.size = item.size_bytes || "";
+
+      qualitySelect.appendChild(option);
+    });
+
+    updateSelectedSize();
 
     const thumbnail = document.getElementById("thumbnail");
 
@@ -506,17 +651,7 @@ async function processVideo() {
       thumbnail.style.display = "none";
     }
 
-    data.available_qualities.forEach(item => {
-      const option = document.createElement("option");
-
-      option.value = String(item.source_height);
-      option.textContent = item.label;
-
-      // Keep the standard quality separately.
-      option.dataset.quality = String(item.value);
-
-      qualitySelect.appendChild(option);
-    });
+    document.getElementById("progressContainer").style.display = "none";
 
     result.style.display = "block";
 
@@ -531,10 +666,31 @@ async function processVideo() {
   }
 }
 
+function updateProgress(percent, downloaded, total) {
+  const safePercent = Math.max(0, Math.min(100, percent));
+
+  document.getElementById("progressBar").style.width =
+    safePercent + "%";
+
+  document.getElementById("progressPercent").textContent =
+    Math.round(safePercent) + "%";
+
+  document.getElementById("downloadedSize").textContent =
+    formatBytes(downloaded);
+
+  document.getElementById("totalSize").textContent =
+    total ? formatBytes(total) : "Size unknown";
+}
+
 async function downloadVideo() {
   const button = document.getElementById("downloadBtn");
   const qualitySelect = document.getElementById("quality");
-  const selectedOption = qualitySelect.options[qualitySelect.selectedIndex];
+  const selectedOption = qualitySelect.options[
+    qualitySelect.selectedIndex
+  ];
+
+  const progressContainer =
+    document.getElementById("progressContainer");
 
   if (!currentVideoUrl) {
     showMessage("Please analyze a video first.", "#dc2626");
@@ -548,6 +704,7 @@ async function downloadVideo() {
 
   const sourceHeight = Number(selectedOption.value);
   const standardQuality = selectedOption.dataset.quality;
+  const estimatedSize = Number(selectedOption.dataset.size);
 
   if (!Number.isInteger(sourceHeight) || sourceHeight < 1) {
     showMessage("Invalid video quality.", "#dc2626");
@@ -555,8 +712,16 @@ async function downloadVideo() {
   }
 
   button.disabled = true;
-  button.textContent = "Preparing video...";
-  showMessage("Downloading video. Please wait...");
+  button.textContent = "Downloading...";
+
+  progressContainer.style.display = "block";
+
+  document.getElementById("progressStatus").textContent =
+    "Preparing video...";
+
+  updateProgress(0, 0, estimatedSize || 0);
+
+  showMessage("Preparing your video. Please wait...");
 
   try {
     const response = await fetch(API_URL + "/api/download", {
@@ -582,11 +747,64 @@ async function downloadVideo() {
       throw new Error(errorText);
     }
 
-    const blob = await response.blob();
+    if (!response.body) {
+      throw new Error("Your browser does not support download progress.");
+    }
+
+    const headerSize = Number(
+      response.headers.get("Content-Length")
+    );
+
+    const totalSize =
+      Number.isFinite(headerSize) && headerSize > 0
+        ? headerSize
+        : (estimatedSize || 0);
+
+    const reader = response.body.getReader();
+    const chunks = [];
+
+    let downloaded = 0;
+
+    document.getElementById("progressStatus").textContent =
+      "Downloading video...";
+
+    while (true) {
+      const result = await reader.read();
+
+      if (result.done) break;
+
+      chunks.push(result.value);
+      downloaded += result.value.length;
+
+      if (totalSize > 0) {
+        const percent = Math.min(
+          99,
+          (downloaded / totalSize) * 100
+        );
+
+        updateProgress(percent, downloaded, totalSize);
+      } else {
+        document.getElementById("downloadedSize").textContent =
+          formatBytes(downloaded);
+
+        document.getElementById("totalSize").textContent =
+          "Receiving data...";
+      }
+    }
+
+    const blob = new Blob(chunks, {
+      type: response.headers.get("Content-Type") ||
+        "application/octet-stream"
+    });
 
     if (!blob.size) {
       throw new Error("The downloaded file is empty.");
     }
+
+    updateProgress(100, blob.size, blob.size);
+
+    document.getElementById("progressStatus").textContent =
+      "Download complete!";
 
     const objectUrl = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -600,9 +818,12 @@ async function downloadVideo() {
 
     setTimeout(() => URL.revokeObjectURL(objectUrl), 60000);
 
-    showMessage("Download started successfully!");
+    showMessage("Video downloaded successfully!");
 
   } catch (error) {
+    document.getElementById("progressStatus").textContent =
+      "Download failed";
+
     showMessage(error.message || "Download failed.", "#dc2626");
 
   } finally {
