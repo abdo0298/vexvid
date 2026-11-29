@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -8,11 +7,7 @@
 <title>VexVid - Video Downloader</title>
 
 <style>
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
-}
+* { margin: 0; padding: 0; box-sizing: border-box; }
 
 body {
   font-family: Arial, sans-serif;
@@ -38,10 +33,7 @@ body::before {
   z-index: -1;
 }
 
-header, main, footer {
-  position: relative;
-  z-index: 1;
-}
+header, main, footer { position: relative; z-index: 1; }
 
 header {
   background: white;
@@ -58,15 +50,8 @@ header {
   color: #2563eb;
   letter-spacing: -1px;
 }
-
-.logo span {
-  color: #17243a;
-}
-
-.tag {
-  color: #64748b;
-  font-size: 13px;
-}
+.logo span { color: #17243a; }
+.tag { color: #64748b; font-size: 13px; }
 
 main {
   max-width: 760px;
@@ -92,10 +77,7 @@ h1 {
   margin-bottom: 18px;
   letter-spacing: -2px;
 }
-
-h1 span {
-  color: #2563eb;
-}
+h1 span { color: #2563eb; }
 
 .subtitle {
   color: #64748b;
@@ -142,10 +124,7 @@ input {
   font-size: 15px;
   color: #17243a;
 }
-
-input::placeholder {
-  color: #94a3b8;
-}
+input::placeholder { color: #94a3b8; }
 
 button {
   background: #2563eb;
@@ -157,15 +136,8 @@ button {
   font-weight: bold;
   cursor: pointer;
 }
-
-button:hover {
-  background: #1d4ed8;
-}
-
-button:disabled {
-  opacity: .6;
-  cursor: not-allowed;
-}
+button:hover { background: #1d4ed8; }
+button:disabled { opacity: .6; cursor: not-allowed; }
 
 #message {
   margin-top: 20px;
@@ -226,9 +198,7 @@ select {
   color: #17243a;
 }
 
-#downloadBtn {
-  width: 100%;
-}
+#downloadBtn { width: 100%; }
 
 #progressContainer {
   display: none;
@@ -278,6 +248,45 @@ select {
   color: #64748b;
 }
 
+#successContainer {
+  display: none;
+  margin-top: 20px;
+  padding: 20px 12px;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: 12px;
+  text-align: center;
+  color: #15803d;
+}
+
+.success-line {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.success-check {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #16a34a;
+  color: white;
+  font-size: 19px;
+  line-height: 1;
+}
+
+#successSize {
+  margin-top: 9px;
+  color: #64748b;
+  font-size: 12px;
+}
+
 .features {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -292,21 +301,9 @@ select {
   border-radius: 13px;
 }
 
-.feature .icon {
-  font-size: 25px;
-  margin-bottom: 12px;
-}
-
-.feature h3 {
-  font-size: 14px;
-  margin-bottom: 8px;
-}
-
-.feature p {
-  font-size: 12px;
-  line-height: 1.6;
-  color: #64748b;
-}
+.feature .icon { font-size: 25px; margin-bottom: 12px; }
+.feature h3 { font-size: 14px; margin-bottom: 8px; }
+.feature p { font-size: 12px; line-height: 1.6; color: #64748b; }
 
 footer {
   text-align: center;
@@ -317,55 +314,28 @@ footer {
   line-height: 2;
 }
 
-.founder {
-  margin: 8px 0;
-  color: #64748b;
-  letter-spacing: 1px;
-}
-
-.founder strong {
-  color: #2563eb;
-  font-weight: 800;
-}
+.founder { margin: 8px 0; color: #64748b; letter-spacing: 1px; }
+.founder strong { color: #2563eb; font-weight: 800; }
 
 @media (max-width: 550px) {
-  main {
-    margin: 40px auto;
-  }
-
-  .download-box {
-    flex-direction: column;
-  }
-
-  .download-box button {
-    width: 100%;
-  }
-
-  .features {
-    grid-template-columns: 1fr;
-    margin-top: 40px;
-  }
-
-  header {
-    padding: 17px 5%;
-  }
+  main { margin: 40px auto; }
+  .download-box { flex-direction: column; }
+  .download-box button { width: 100%; }
+  .features { grid-template-columns: 1fr; margin-top: 40px; }
+  header { padding: 17px 5%; }
 }
 </style>
 </head>
 
 <body>
-
 <header>
   <div class="logo">Vex<span>Vid</span></div>
   <div class="tag">VIDEO PLATFORM</div>
 </header>
 
 <main>
-
   <div class="label">✦ SIMPLE VIDEO EXPERIENCE</div>
-
   <h1>Video downloads,<br><span>made simple.</span></h1>
-
   <p class="subtitle">
     Paste a video link to analyze and download it.
     Fast and simple video processing.
@@ -380,79 +350,62 @@ footer {
   </div>
 
   <div class="download-box">
-    <input
-      type="url"
-      id="videoUrl"
-      placeholder="Paste your video URL here..."
-    >
-
-    <button id="processBtn" onclick="processVideo()">
-      Analyze Video →
-    </button>
+    <input type="url" id="videoUrl" placeholder="Paste your video URL here...">
+    <button id="processBtn" onclick="processVideo()">Analyze Video →</button>
   </div>
 
   <div id="message"></div>
 
   <section id="result">
-
     <img id="thumbnail" alt="Video thumbnail">
-
     <h3 id="videoTitle"></h3>
-
     <p id="videoInfo"></p>
 
-    <label class="quality-label" for="quality">
-      Select video quality
-    </label>
-
+    <label class="quality-label" for="quality">Select video quality</label>
     <select id="quality"></select>
 
-    <button id="downloadBtn" onclick="downloadVideo()">
-      Download Video ↓
-    </button>
+    <button id="downloadBtn" onclick="downloadVideo()">Download Video ↓</button>
 
     <div id="progressContainer">
-
       <div class="progress-heading">
         <span id="progressStatus">Downloading video...</span>
         <span id="progressPercent">0%</span>
       </div>
-
       <div class="progress-track">
         <div id="progressBar"></div>
       </div>
-
       <div id="progressDetails">
         <span id="downloadedSize">0 MB</span>
         <span id="totalSize">Calculating...</span>
       </div>
-
     </div>
 
+    <div id="successContainer">
+      <div class="success-line">
+        <span class="success-check">✓</span>
+        <span>تم التنزيل بنجاح</span>
+      </div>
+      <div id="successSize"></div>
+    </div>
   </section>
 
   <section class="features">
-
     <div class="feature">
       <div class="icon">⚡</div>
       <h3>Fast Experience</h3>
       <p>Simple and easy-to-use interface.</p>
     </div>
-
     <div class="feature">
       <div class="icon">🌐</div>
       <h3>Multiple Platforms</h3>
       <p>Support for multiple video platforms.</p>
     </div>
-
     <div class="feature">
       <div class="icon">📱</div>
       <h3>Mobile Friendly</h3>
       <p>Designed for phones and desktop screens.</p>
     </div>
-
   </section>
-
 </main>
 
 <footer>
@@ -465,6 +418,8 @@ footer {
 const API_URL = "https://vexvid.onrender.com";
 
 let currentVideoUrl = "";
+let activeDownload = false;
+let pollingCancelled = false;
 
 function showMessage(text, color = "#2563eb") {
   const message = document.getElementById("message");
@@ -479,64 +434,31 @@ function formatBytes(bytes) {
   }
 
   const mb = Number(bytes) / (1024 * 1024);
-
-  if (mb >= 1024) {
-    return (mb / 1024).toFixed(2) + " GB";
-  }
-
+  if (mb >= 1024) return (mb / 1024).toFixed(2) + " GB";
   return mb.toFixed(2) + " MB";
 }
 
 function formatDuration(seconds) {
-  if (!Number.isFinite(Number(seconds))) {
-    return "Unknown";
-  }
+  if (!Number.isFinite(Number(seconds))) return "Unknown";
 
   const total = Math.floor(Number(seconds));
   const hours = Math.floor(total / 3600);
   const minutes = Math.floor((total % 3600) / 60);
   const secs = total % 60;
 
-  if (hours > 0) {
-    return hours + "h " + minutes + "m " + secs + "s";
-  }
-
-  if (minutes > 0) {
-    return minutes + "m " + secs + "s";
-  }
-
+  if (hours > 0) return hours + "h " + minutes + "m " + secs + "s";
+  if (minutes > 0) return minutes + "m " + secs + "s";
   return secs + " seconds";
 }
 
 function getPlatform(url) {
   const host = new URL(url).hostname.toLowerCase();
 
-  if (host === "instagram.com" || host.endsWith(".instagram.com")) {
-    return "Instagram";
-  }
-
-  if (
-    host === "facebook.com" ||
-    host.endsWith(".facebook.com") ||
-    host === "fb.watch"
-  ) return "Facebook";
-
-  if (host === "tiktok.com" || host.endsWith(".tiktok.com")) {
-    return "TikTok";
-  }
-
-  if (
-    host === "x.com" ||
-    host.endsWith(".x.com") ||
-    host === "twitter.com" ||
-    host.endsWith(".twitter.com")
-  ) return "X";
-
-  if (
-    host === "pinterest.com" ||
-    host.endsWith(".pinterest.com") ||
-    host === "pin.it"
-  ) return "Pinterest";
+  if (host === "instagram.com" || host.endsWith(".instagram.com")) return "Instagram";
+  if (host === "facebook.com" || host.endsWith(".facebook.com") || host === "fb.watch") return "Facebook";
+  if (host === "tiktok.com" || host.endsWith(".tiktok.com")) return "TikTok";
+  if (host === "x.com" || host.endsWith(".x.com") || host === "twitter.com" || host.endsWith(".twitter.com")) return "X";
+  if (host === "pinterest.com" || host.endsWith(".pinterest.com") || host === "pin.it") return "Pinterest";
 
   return null;
 }
@@ -544,29 +466,22 @@ function getPlatform(url) {
 function updateSelectedSize() {
   const select = document.getElementById("quality");
   const option = select.options[select.selectedIndex];
-
   if (!option) return;
 
-  const size = option.dataset.size;
-  const platform = document.getElementById("videoInfo");
-
-  const baseInfo = platform.dataset.baseInfo || "";
-
-  platform.textContent =
-    baseInfo + " • Size: " + formatBytes(size);
+  const videoInfo = document.getElementById("videoInfo");
+  const baseInfo = videoInfo.dataset.baseInfo || "";
+  videoInfo.textContent = baseInfo + " • Size: " + formatBytes(option.dataset.size);
 }
 
-document.getElementById("quality").addEventListener(
-  "change",
-  updateSelectedSize
-);
+document.getElementById("quality").addEventListener("change", updateSelectedSize);
 
 async function processVideo() {
+  if (activeDownload) return;
+
   const input = document.getElementById("videoUrl");
   const button = document.getElementById("processBtn");
   const result = document.getElementById("result");
   const qualitySelect = document.getElementById("quality");
-
   const url = input.value.trim();
 
   result.style.display = "none";
@@ -579,70 +494,46 @@ async function processVideo() {
 
   try {
     const parsed = new URL(url);
-
-    if (parsed.protocol !== "https:") {
-      throw new Error("Please enter a valid HTTPS link.");
-    }
+    if (parsed.protocol !== "https:") throw new Error("Please enter a valid HTTPS link.");
 
     const platform = getPlatform(url);
-
-    if (!platform) {
-      throw new Error("This platform is not currently supported.");
-    }
+    if (!platform) throw new Error("This platform is not currently supported.");
 
     currentVideoUrl = url;
-
     button.disabled = true;
     button.textContent = "Analyzing...";
     showMessage("Connecting to VexVid server...");
 
     const response = await fetch(API_URL + "/api/analyze", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({ url: url })
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url })
     });
 
     const data = await response.json();
+    if (!response.ok) throw new Error(data.detail || "Could not analyze this video.");
 
-    if (!response.ok) {
-      throw new Error(data.detail || "Could not analyze this video.");
-    }
-
-    if (
-      !Array.isArray(data.available_qualities) ||
-      data.available_qualities.length === 0
-    ) {
+    if (!Array.isArray(data.available_qualities) || data.available_qualities.length === 0) {
       throw new Error("No downloadable qualities found.");
     }
 
-    document.getElementById("videoTitle").textContent =
-      data.title || "Video found";
+    document.getElementById("videoTitle").textContent = data.title || "Video found";
 
     const videoInfo = document.getElementById("videoInfo");
-
-    const baseInfo =
-      platform + " • " + formatDuration(data.duration);
-
-    videoInfo.dataset.baseInfo = baseInfo;
+    videoInfo.dataset.baseInfo = platform + " • " + formatDuration(data.duration);
 
     data.available_qualities.forEach(item => {
       const option = document.createElement("option");
-
       option.value = String(item.source_height);
       option.textContent = item.label;
-
       option.dataset.quality = String(item.value);
       option.dataset.size = item.size_bytes || "";
-
       qualitySelect.appendChild(option);
     });
 
     updateSelectedSize();
 
     const thumbnail = document.getElementById("thumbnail");
-
     if (data.thumbnail) {
       thumbnail.src = data.thumbnail;
       thumbnail.style.display = "block";
@@ -652,14 +543,12 @@ async function processVideo() {
     }
 
     document.getElementById("progressContainer").style.display = "none";
-
+    document.getElementById("successContainer").style.display = "none";
     result.style.display = "block";
-
     showMessage("Video analyzed successfully. Choose a quality.");
 
   } catch (error) {
     showMessage(error.message || "Something went wrong.", "#dc2626");
-
   } finally {
     button.disabled = false;
     button.textContent = "Analyze Video →";
@@ -668,29 +557,121 @@ async function processVideo() {
 
 function updateProgress(percent, downloaded, total) {
   const safePercent = Math.max(0, Math.min(100, percent));
+  document.getElementById("progressBar").style.width = safePercent + "%";
+  document.getElementById("progressPercent").textContent = Math.round(safePercent) + "%";
+  document.getElementById("downloadedSize").textContent = formatBytes(downloaded);
+  document.getElementById("totalSize").textContent = total ? formatBytes(total) : "Size unknown";
+}
 
-  document.getElementById("progressBar").style.width =
-    safePercent + "%";
+function sleep(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
 
-  document.getElementById("progressPercent").textContent =
-    Math.round(safePercent) + "%";
+async function waitForJob(jobId, estimatedSize) {
+  while (!pollingCancelled) {
+    const response = await fetch(
+      API_URL + "/api/download/status/" + encodeURIComponent(jobId),
+      { cache: "no-store" }
+    );
 
-  document.getElementById("downloadedSize").textContent =
-    formatBytes(downloaded);
+    const data = await response.json();
 
-  document.getElementById("totalSize").textContent =
-    total ? formatBytes(total) : "Size unknown";
+    if (!response.ok) {
+      throw new Error(data.detail || "Could not check download status.");
+    }
+
+    if (data.status === "failed") {
+      throw new Error(data.detail || "Download failed.");
+    }
+
+    if (data.status === "ready") {
+      return data.file_size || estimatedSize || 0;
+    }
+
+    // The client sees a normal download message; queue position is never exposed.
+    showMessage("جاري التحميل...");
+    document.getElementById("progressStatus").textContent = "جاري التحميل...";
+    await sleep(1800);
+  }
+
+  throw new Error("Download was interrupted.");
+}
+
+async function receiveFile(jobId, estimatedSize) {
+  const response = await fetch(
+    API_URL + "/api/download/file/" + encodeURIComponent(jobId)
+  );
+
+  if (!response.ok) {
+    let message = "Could not retrieve the downloaded video.";
+    try {
+      const data = await response.json();
+      message = data.detail || message;
+    } catch (_) {}
+    throw new Error(message);
+  }
+
+  if (!response.body) throw new Error("Your browser does not support download progress.");
+
+  const headerSize = Number(response.headers.get("Content-Length"));
+  const totalSize = Number.isFinite(headerSize) && headerSize > 0
+    ? headerSize
+    : estimatedSize;
+
+  const reader = response.body.getReader();
+  const chunks = [];
+  let downloaded = 0;
+
+  document.getElementById("progressStatus").textContent = "Downloading to your device...";
+
+  while (true) {
+    const result = await reader.read();
+    if (result.done) break;
+
+    chunks.push(result.value);
+    downloaded += result.value.length;
+
+    const percent = totalSize > 0
+      ? Math.min(99, (downloaded / totalSize) * 100)
+      : 0;
+
+    updateProgress(percent, downloaded, totalSize);
+  }
+
+  const blob = new Blob(chunks, {
+    type: response.headers.get("Content-Type") || "application/octet-stream"
+  });
+
+  if (!blob.size) throw new Error("The downloaded file is empty.");
+
+  const disposition = response.headers.get("Content-Disposition") || "";
+  const match = disposition.match(/filename\*=UTF-8''([^;]+)|filename="?([^"]+)"?/i);
+  let filename = "VexVid-video.mp4";
+
+  if (match) {
+    const rawName = match[1] || match[2];
+    try { filename = decodeURIComponent(rawName); }
+    catch (_) { filename = rawName; }
+  }
+
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = objectUrl;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 60000);
+
+  return blob.size;
 }
 
 async function downloadVideo() {
+  if (activeDownload) return;
+
   const button = document.getElementById("downloadBtn");
   const qualitySelect = document.getElementById("quality");
-  const selectedOption = qualitySelect.options[
-    qualitySelect.selectedIndex
-  ];
-
-  const progressContainer =
-    document.getElementById("progressContainer");
+  const selectedOption = qualitySelect.options[qualitySelect.selectedIndex];
 
   if (!currentVideoUrl) {
     showMessage("Please analyze a video first.", "#dc2626");
@@ -704,31 +685,33 @@ async function downloadVideo() {
 
   const sourceHeight = Number(selectedOption.value);
   const standardQuality = selectedOption.dataset.quality;
-  const estimatedSize = Number(selectedOption.dataset.size);
+  const estimatedSize = Number(selectedOption.dataset.size) || 0;
 
   if (!Number.isInteger(sourceHeight) || sourceHeight < 1) {
     showMessage("Invalid video quality.", "#dc2626");
     return;
   }
 
+  activeDownload = true;
+  pollingCancelled = false;
   button.disabled = true;
-  button.textContent = "Downloading...";
+  button.textContent = "جاري التحميل...";
+  document.getElementById("quality").disabled = true;
 
+  const progressContainer = document.getElementById("progressContainer");
+  const successContainer = document.getElementById("successContainer");
+
+  successContainer.style.display = "none";
   progressContainer.style.display = "block";
-
-  document.getElementById("progressStatus").textContent =
-    "Preparing video...";
-
-  updateProgress(0, 0, estimatedSize || 0);
-
-  showMessage("Preparing your video. Please wait...");
+  document.getElementById("progressStatus").textContent = "جاري التحميل...";
+  updateProgress(0, 0, estimatedSize);
+  showMessage("جاري التحميل...");
 
   try {
-    const response = await fetch(API_URL + "/api/download", {
+    // Create a job. Server workers process jobs in FIFO order, with two active downloads.
+    const createResponse = await fetch(API_URL + "/api/download", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json"
-      },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         url: currentVideoUrl,
         quality: standardQuality,
@@ -736,102 +719,34 @@ async function downloadVideo() {
       })
     });
 
-    if (!response.ok) {
-      let errorText = "Download failed.";
+    const createData = await createResponse.json();
 
-      try {
-        const errorData = await response.json();
-        errorText = errorData.detail || errorText;
-      } catch (_) {}
-
-      throw new Error(errorText);
+    if (!createResponse.ok) {
+      throw new Error(createData.detail || "Could not start the download.");
     }
 
-    if (!response.body) {
-      throw new Error("Your browser does not support download progress.");
-    }
+    if (!createData.job_id) throw new Error("The server did not return a download ID.");
 
-    const headerSize = Number(
-      response.headers.get("Content-Length")
-    );
+    const finalSize = await waitForJob(createData.job_id, estimatedSize);
+    const downloadedSize = await receiveFile(createData.job_id, finalSize);
 
-    const totalSize =
-      Number.isFinite(headerSize) && headerSize > 0
-        ? headerSize
-        : (estimatedSize || 0);
+    progressContainer.style.display = "none";
+    successContainer.style.display = "block";
+    document.getElementById("successSize").textContent =
+      formatBytes(downloadedSize) + " · Download complete";
 
-    const reader = response.body.getReader();
-    const chunks = [];
-
-    let downloaded = 0;
-
-    document.getElementById("progressStatus").textContent =
-      "Downloading video...";
-
-    while (true) {
-      const result = await reader.read();
-
-      if (result.done) break;
-
-      chunks.push(result.value);
-      downloaded += result.value.length;
-
-      if (totalSize > 0) {
-        const percent = Math.min(
-          99,
-          (downloaded / totalSize) * 100
-        );
-
-        updateProgress(percent, downloaded, totalSize);
-      } else {
-        document.getElementById("downloadedSize").textContent =
-          formatBytes(downloaded);
-
-        document.getElementById("totalSize").textContent =
-          "Receiving data...";
-      }
-    }
-
-    const blob = new Blob(chunks, {
-      type: response.headers.get("Content-Type") ||
-        "application/octet-stream"
-    });
-
-    if (!blob.size) {
-      throw new Error("The downloaded file is empty.");
-    }
-
-    updateProgress(100, blob.size, blob.size);
-
-    document.getElementById("progressStatus").textContent =
-      "Download complete!";
-
-    const objectUrl = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-
-    link.href = objectUrl;
-    link.download = "VexVid-video.mp4";
-
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-
-    setTimeout(() => URL.revokeObjectURL(objectUrl), 60000);
-
-    showMessage("Video downloaded successfully!");
+    showMessage("تم التنزيل بنجاح", "#16a34a");
 
   } catch (error) {
-    document.getElementById("progressStatus").textContent =
-      "Download failed";
-
+    document.getElementById("progressStatus").textContent = "Download failed";
     showMessage(error.message || "Download failed.", "#dc2626");
-
   } finally {
+    activeDownload = false;
     button.disabled = false;
     button.textContent = "Download Video ↓";
+    document.getElementById("quality").disabled = false;
   }
 }
 </script>
-
 </body>
 </html>
