@@ -383,7 +383,7 @@ footer {
     <div id="successContainer">
       <div class="success-line">
         <span class="success-check">✓</span>
-        <span>تم التنزيل بنجاح</span>
+        <span>Download completed successfully</span>
       </div>
       <div id="successSize"></div>
     </div>
@@ -735,7 +735,7 @@ async function downloadVideo() {
     document.getElementById("successSize").textContent =
       formatBytes(downloadedSize) + " · Download complete";
 
-    showMessage("تم التنزيل بنجاح", "#16a34a");
+    showMessage("Download completed successfully", "#16a34a");
 
   } catch (error) {
     document.getElementById("progressStatus").textContent = "Download failed";
