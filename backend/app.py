@@ -15,17 +15,13 @@ import glob
 import time
 import logging
 
-# -----------------------------
-# Application
-# -----------------------------
-
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("vexvid")
 
 app = FastAPI(
     title="VexVid API",
     description="Shared video processing engine",
-    version="0.5.0"
+    version="0.6.0"
 )
 
 app.add_middleware(
@@ -35,10 +31,6 @@ app.add_middleware(
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["Content-Type"]
 )
-
-# -----------------------------
-# Supported platforms
-# -----------------------------
 
 PLATFORMS = {
     "instagram.com": "Instagram",
@@ -53,14 +45,8 @@ PLATFORMS = {
 
 MAX_FILE_SIZE = 200 * 1024 * 1024
 
-# -----------------------------
-# Request protection
-# -----------------------------
-
 request_history = defaultdict(deque)
 rate_lock = Lock()
-
-# One active download at a time
 download_semaphore = BoundedSemaphore(1)
 
 
@@ -91,18 +77,12 @@ def check_rate_limit(ip, action):
 def get_client_ip(request):
     if request.client:
         return request.client.host
-
     return "unknown"
 
-
-# -----------------------------
-# URL validation
-# -----------------------------
 
 def detect_platform(url):
     try:
         parsed = urlparse(url)
-
         host = (parsed.hostname or "").lower()
 
         if parsed.scheme != "https":
@@ -145,10 +125,6 @@ def validate_url(url):
     return platform
 
 
-# -----------------------------
-# Request models
-# -----------------------------
-
 class AnalyzeRequest(BaseModel):
     url: str = Field(min_length=10, max_length=2048)
 
@@ -158,16 +134,12 @@ class DownloadRequest(BaseModel):
     quality: str = Field(default="best", max_length=10)
 
 
-# -----------------------------
-# General routes
-# -----------------------------
-
 @app.get("/")
 def home():
     return {
         "name": "VexVid API",
         "status": "running",
-        "version": "0.5.0"
+        "version": "0.6.0"
     }
 
 
@@ -176,9 +148,33 @@ def health():
     return {"status": "healthy"}
 
 
-# -----------------------------
-# Analyze video
-# -----------------------------
+def get_video_info(url):
+    options = {
+        "quiet": True,
+        "no_warnings": True,
+        "skip_download": True,
+        "noplaylist": True,
+        "socket_timeout": 20
+    }
+
+    with yt_dlp.YoutubeDL(options) as ydl:
+        return ydl.extract_info(url, download=False)
+
+
+def extract_qualities(info):
+    heights = set()
+
+    for item in info.get("formats", []):
+        if item.get("vcodec") == "none":
+            continue
+
+        height = item.get("height")
+
+        if isinstance(height, int) and height >= 144:
+            heights.add(height)
+
+    return sorted(heights, reverse=True)
+
 
 @app.post("/api/analyze")
 def analyze_video(
@@ -193,41 +189,13 @@ def analyze_video(
     url = request.url.strip()
     platform = validate_url(url)
 
-    options = {
-        "quiet": True,
-        "no_warnings": True,
-        "skip_download": True,
-        "noplaylist": True,
-        "socket_timeout": 20
-    }
-
     try:
-        with yt_dlp.YoutubeDL(options) as ydl:
-            info = ydl.extract_info(
-                url,
-                download=False
-            )
+        info = get_video_info(url)
 
         if not info:
             raise Exception("Video information unavailable")
 
-        formats = []
-
-        for item in info.get("formats", []):
-            if item.get("vcodec") == "none":
-                continue
-
-            formats.append({
-                "format_id": item.get("format_id"),
-                "ext": item.get("ext"),
-                "resolution": item.get("resolution"),
-                "height": item.get("height"),
-                "filesize": (
-                    item.get("filesize")
-                    or item.get("filesize_approx")
-                ),
-                "has_audio": item.get("acodec") != "none"
-            })
+        qualities = extract_qualities(info)
 
         return {
             "success": True,
@@ -235,7 +203,7 @@ def analyze_video(
             "title": info.get("title"),
             "thumbnail": info.get("thumbnail"),
             "duration": info.get("duration"),
-            "formats": formats[:20]
+            "available_qualities": qualities
         }
 
     except HTTPException:
@@ -250,18 +218,10 @@ def analyze_video(
         )
 
 
-# -----------------------------
-# Temporary file cleanup
-# -----------------------------
-
 def cleanup_download(temp_dir):
     shutil.rmtree(temp_dir, ignore_errors=True)
     download_semaphore.release()
 
-
-# -----------------------------
-# Download video
-# -----------------------------
 
 @app.post("/api/download")
 def download_video(
@@ -276,19 +236,18 @@ def download_video(
     url = request.url.strip()
     validate_url(url)
 
-    quality_map = {
-        "sd": 480,
-        "720": 720,
-        "1080": 1080
-    }
+    quality = request.quality.strip().lower()
 
-    quality = request.quality.lower().strip()
-
-    if quality not in ("sd", "720", "1080", "best"):
-        raise HTTPException(
-            status_code=400,
-            detail="Invalid quality selection"
-        )
+    if quality != "best":
+        try:
+            height = int(quality)
+            if height < 144 or height > 4320:
+                raise ValueError()
+        except ValueError:
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid video quality"
+            )
 
     if not download_semaphore.acquire(blocking=False):
         raise HTTPException(
@@ -300,12 +259,10 @@ def download_video(
 
     try:
         if quality == "best":
-            format_selector = "best[acodec!=none]/best"
+            format_selector = "bestvideo+bestaudio/best"
         else:
-            height = quality_map[quality]
-
             format_selector = (
-                f"best[height<={height}][acodec!=none]/"
+                f"bestvideo[height<={height}]+bestaudio/"
                 f"best[height<={height}]"
             )
 
@@ -324,36 +281,28 @@ def download_video(
         }
 
         with yt_dlp.YoutubeDL(options) as ydl:
-            ydl.extract_info(
-                url,
-                download=True
-            )
+            ydl.extract_info(url, download=True)
 
-        files = glob.glob(
-            os.path.join(temp_dir, "*")
-        )
+        files = [
+            path for path in glob.glob(
+                os.path.join(temp_dir, "*")
+            )
+            if os.path.isfile(path)
+            and not path.endswith((".part", ".ytdl"))
+        ]
 
         if not files:
             raise Exception("Downloaded file not found")
 
-        filepath = max(
-            files,
-            key=os.path.getsize
-        )
-
+        filepath = max(files, key=os.path.getsize)
         file_size = os.path.getsize(filepath)
 
-        if file_size == 0:
-            raise Exception("Downloaded file is empty")
-
-        if file_size > MAX_FILE_SIZE:
-            raise Exception("Video exceeds the size limit")
-
-        filename = os.path.basename(filepath)
+        if file_size == 0 or file_size > MAX_FILE_SIZE:
+            raise Exception("Invalid downloaded file size")
 
         return FileResponse(
             path=filepath,
-            filename=filename,
+            filename=os.path.basename(filepath),
             media_type="application/octet-stream",
             background=BackgroundTask(
                 cleanup_download,
@@ -364,14 +313,10 @@ def download_video(
     except Exception:
         logger.exception("Video download failed")
 
-        shutil.rmtree(
-            temp_dir,
-            ignore_errors=True
-        )
-
+        shutil.rmtree(temp_dir, ignore_errors=True)
         download_semaphore.release()
 
         raise HTTPException(
             status_code=422,
-            detail="Download failed. Please try another video or quality."
+            detail="Download failed. Please try another quality or video."
         )
