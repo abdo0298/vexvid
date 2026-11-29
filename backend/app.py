@@ -1,4 +1,3 @@
-
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
@@ -6,7 +5,7 @@ from starlette.background import BackgroundTask
 from pydantic import BaseModel, Field
 from urllib.parse import urlparse
 from collections import defaultdict, deque
-from threading import Lock, BoundedSemaphore
+from threading import Lock, Thread, Condition
 from typing import Optional
 import yt_dlp
 import os
@@ -15,6 +14,7 @@ import tempfile
 import glob
 import time
 import logging
+import uuid
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("vexvid")
@@ -22,7 +22,7 @@ logger = logging.getLogger("vexvid")
 app = FastAPI(
     title="VexVid API",
     description="Shared video processing engine",
-    version="0.9.0"
+    version="1.0.0"
 )
 
 app.add_middleware(
@@ -50,7 +50,16 @@ STANDARD_QUALITIES = [2160, 1440, 1080, 720, 480, 360, 240]
 
 request_history = defaultdict(deque)
 rate_lock = Lock()
-download_semaphore = BoundedSemaphore(1)
+
+# One Render process with two worker threads. Jobs are taken from the
+# deque in FIFO order. Keep Render's Uvicorn process count at one.
+MAX_CONCURRENT_DOWNLOADS = 2
+JOB_TTL_SECONDS = 30 * 60
+jobs = {}
+pending_jobs = deque()
+jobs_lock = Lock()
+jobs_condition = Condition(jobs_lock)
+workers_started = False
 
 
 def check_rate_limit(ip, action):
@@ -227,18 +236,206 @@ def format_quality_list(info, quality_map):
     return result
 
 
+def prune_old_jobs_locked():
+    now = time.time()
+    expired_ids = []
+
+    for job_id, job in jobs.items():
+        if (
+            job["state"] in ("ready", "failed")
+            and now - job["updated_at"] > JOB_TTL_SECONDS
+        ):
+            expired_ids.append(job_id)
+
+    for job_id in expired_ids:
+        job = jobs.pop(job_id, None)
+        if job and job.get("temp_dir"):
+            shutil.rmtree(job["temp_dir"], ignore_errors=True)
+
+
+def perform_download(job_id, payload):
+    temp_dir = None
+
+    try:
+        url = payload["url"]
+        quality = payload["quality"]
+        standard_height = payload["standard_height"]
+        requested_source_height = payload["source_height"]
+
+        info = get_video_info(url)
+
+        if not info:
+            raise Exception("Video information unavailable")
+
+        if quality == "best":
+            format_selector = "bestvideo+bestaudio/best"
+        else:
+            quality_map = get_quality_map(info)
+
+            if requested_source_height is not None:
+                actual_height = requested_source_height
+
+                if quality_map.get(standard_height) != actual_height:
+                    raise HTTPException(
+                        status_code=409,
+                        detail=(
+                            "The selected video quality is no longer "
+                            "available. Please analyze the video again."
+                        )
+                    )
+            else:
+                actual_height = quality_map.get(standard_height)
+
+                if actual_height is None:
+                    raise HTTPException(
+                        status_code=404,
+                        detail="Requested quality is unavailable."
+                    )
+
+            logger.info(
+                "Job %s selected quality: %sp, actual source height: %sp",
+                job_id,
+                standard_height,
+                actual_height
+            )
+
+            format_selector = (
+                f"bestvideo[height={actual_height}]+bestaudio/"
+                f"best[height={actual_height}]"
+            )
+
+        temp_dir = tempfile.mkdtemp(prefix="vexvid_")
+
+        options = {
+            "format": format_selector,
+            "outtmpl": os.path.join(
+                temp_dir,
+                "%(title).80s.%(ext)s"
+            ),
+            "quiet": True,
+            "no_warnings": True,
+            "noplaylist": True,
+            "socket_timeout": 30,
+            "max_filesize": MAX_FILE_SIZE,
+            "merge_output_format": "mp4"
+        }
+
+        with yt_dlp.YoutubeDL(options) as ydl:
+            ydl.extract_info(url, download=True)
+
+        files = [
+            path for path in glob.glob(os.path.join(temp_dir, "*"))
+            if os.path.isfile(path)
+            and not path.endswith((".part", ".ytdl"))
+        ]
+
+        if not files:
+            raise Exception("Downloaded file not found")
+
+        filepath = max(files, key=os.path.getsize)
+        file_size = os.path.getsize(filepath)
+
+        if file_size == 0 or file_size > MAX_FILE_SIZE:
+            raise Exception("Invalid downloaded file size")
+
+        with jobs_condition:
+            job = jobs.get(job_id)
+            if not job:
+                shutil.rmtree(temp_dir, ignore_errors=True)
+                return
+
+            job["state"] = "ready"
+            job["filepath"] = filepath
+            job["filename"] = os.path.basename(filepath)
+            job["file_size"] = file_size
+            job["temp_dir"] = temp_dir
+            job["updated_at"] = time.time()
+            jobs_condition.notify_all()
+
+        logger.info("Job %s is ready (%s bytes)", job_id, file_size)
+
+    except Exception as exc:
+        logger.exception("Download job %s failed", job_id)
+
+        if temp_dir:
+            shutil.rmtree(temp_dir, ignore_errors=True)
+
+        detail = (
+            exc.detail if isinstance(exc, HTTPException)
+            else "Download failed. Please try another video or quality."
+        )
+
+        with jobs_condition:
+            job = jobs.get(job_id)
+            if job:
+                job["state"] = "failed"
+                job["error"] = detail
+                job["updated_at"] = time.time()
+                jobs_condition.notify_all()
+
+
+def download_worker():
+    while True:
+        with jobs_condition:
+            while not pending_jobs:
+                jobs_condition.wait()
+
+            job_id = pending_jobs.popleft()
+            job = jobs.get(job_id)
+
+            if not job:
+                continue
+
+            job["state"] = "processing"
+            job["updated_at"] = time.time()
+            payload = dict(job["payload"])
+
+        perform_download(job_id, payload)
+
+
+def start_download_workers():
+    global workers_started
+
+    with jobs_condition:
+        if workers_started:
+            return
+
+        workers_started = True
+
+        for index in range(MAX_CONCURRENT_DOWNLOADS):
+            thread = Thread(
+                target=download_worker,
+                name=f"vexvid-download-{index + 1}",
+                daemon=True
+            )
+            thread.start()
+
+    logger.info(
+        "VexVid download queue started with %s workers",
+        MAX_CONCURRENT_DOWNLOADS
+    )
+
+
+@app.on_event("startup")
+def on_startup():
+    start_download_workers()
+
+
 @app.get("/")
 def home():
     return {
         "name": "VexVid API",
         "status": "running",
-        "version": "0.9.0"
+        "version": "1.0.0"
     }
 
 
 @app.get("/health")
 def health():
-    return {"status": "healthy"}
+    return {
+        "status": "healthy",
+        "download_workers": MAX_CONCURRENT_DOWNLOADS
+    }
 
 
 @app.post("/api/analyze")
@@ -287,13 +484,8 @@ def analyze_video(
         )
 
 
-def cleanup_download(temp_dir):
-    shutil.rmtree(temp_dir, ignore_errors=True)
-    download_semaphore.release()
-
-
 @app.post("/api/download")
-def download_video(
+def create_download_job(
     request: DownloadRequest,
     http_request: Request
 ):
@@ -325,114 +517,111 @@ def download_video(
             detail="A standard quality must be provided with source_height."
         )
 
-    if not download_semaphore.acquire(blocking=False):
-        raise HTTPException(
-            status_code=429,
-            detail="VexVid is busy. Please try again shortly."
-        )
+    start_download_workers()
 
-    temp_dir = None
+    job_id = uuid.uuid4().hex
 
-    try:
-        info = get_video_info(url)
+    payload = {
+        "url": url,
+        "quality": quality,
+        "standard_height": standard_height,
+        "source_height": request.source_height
+    }
 
-        if not info:
-            raise Exception("Video information unavailable")
+    with jobs_condition:
+        prune_old_jobs_locked()
 
-        if quality == "best":
-            format_selector = "bestvideo+bestaudio/best"
-
-        else:
-            quality_map = get_quality_map(info)
-
-            if request.source_height is not None:
-                actual_height = request.source_height
-
-                if quality_map.get(standard_height) != actual_height:
-                    raise HTTPException(
-                        status_code=409,
-                        detail=(
-                            "The selected video quality is no longer "
-                            "available. Please analyze the video again."
-                        )
-                    )
-            else:
-                actual_height = quality_map.get(standard_height)
-
-                if actual_height is None:
-                    raise HTTPException(
-                        status_code=404,
-                        detail="Requested quality is unavailable."
-                    )
-
-            logger.info(
-                "Selected quality: %sp, actual source height: %sp",
-                standard_height,
-                actual_height
-            )
-
-            format_selector = (
-                f"bestvideo[height={actual_height}]+bestaudio/"
-                f"best[height={actual_height}]"
-            )
-
-        temp_dir = tempfile.mkdtemp(prefix="vexvid_")
-
-        options = {
-            "format": format_selector,
-            "outtmpl": os.path.join(
-                temp_dir,
-                "%(title).80s.%(ext)s"
-            ),
-            "quiet": True,
-            "no_warnings": True,
-            "noplaylist": True,
-            "socket_timeout": 30,
-            "max_filesize": MAX_FILE_SIZE,
-            "merge_output_format": "mp4"
+        jobs[job_id] = {
+            "state": "queued",
+            "payload": payload,
+            "created_at": time.time(),
+            "updated_at": time.time(),
+            "filepath": None,
+            "filename": None,
+            "file_size": None,
+            "temp_dir": None,
+            "error": None
         }
 
-        with yt_dlp.YoutubeDL(options) as ydl:
-            ydl.extract_info(url, download=True)
+        pending_jobs.append(job_id)
+        jobs_condition.notify()
 
-        files = [
-            path for path in glob.glob(os.path.join(temp_dir, "*"))
-            if os.path.isfile(path)
-            and not path.endswith((".part", ".ytdl"))
-        ]
+    logger.info("Created download job %s", job_id)
 
-        if not files:
-            raise Exception("Downloaded file not found")
+    return {
+        "success": True,
+        "job_id": job_id,
+        "status": "processing"
+    }
 
-        filepath = max(files, key=os.path.getsize)
-        file_size = os.path.getsize(filepath)
 
-        if file_size == 0 or file_size > MAX_FILE_SIZE:
-            raise Exception("Invalid downloaded file size")
+@app.get("/api/download/status/{job_id}")
+def get_download_status(job_id: str):
+    with jobs_condition:
+        prune_old_jobs_locked()
+        job = jobs.get(job_id)
 
-        return FileResponse(
-            path=filepath,
-            filename=os.path.basename(filepath),
-            media_type="application/octet-stream",
-            background=BackgroundTask(cleanup_download, temp_dir)
-        )
+        if not job:
+            raise HTTPException(
+                status_code=404,
+                detail="Download request not found or expired."
+            )
 
-    except HTTPException:
-        if temp_dir:
-            shutil.rmtree(temp_dir, ignore_errors=True)
+        if job["state"] == "failed":
+            return {
+                "success": False,
+                "status": "failed",
+                "detail": job["error"] or "Download failed."
+            }
 
-        download_semaphore.release()
-        raise
+        if job["state"] == "ready":
+            return {
+                "success": True,
+                "status": "ready",
+                "file_size": job["file_size"]
+            }
 
-    except Exception:
-        logger.exception("Video download failed")
+        # Do not expose queue position or queue terminology to the client.
+        return {
+            "success": True,
+            "status": "processing"
+        }
 
-        if temp_dir:
-            shutil.rmtree(temp_dir, ignore_errors=True)
 
-        download_semaphore.release()
+@app.get("/api/download/file/{job_id}")
+def get_download_file(job_id: str):
+    with jobs_condition:
+        job = jobs.get(job_id)
 
-        raise HTTPException(
-            status_code=422,
-            detail="Download failed. Please try another video or quality."
-        )
+        if not job:
+            raise HTTPException(
+                status_code=404,
+                detail="Download request not found or expired."
+            )
+
+        if job["state"] != "ready" or not job["filepath"]:
+            raise HTTPException(
+                status_code=409,
+                detail="The video is not ready yet."
+            )
+
+        filepath = job["filepath"]
+        filename = job["filename"]
+        temp_dir = job["temp_dir"]
+
+        # Prevent a second request from downloading the same job file.
+        job["state"] = "sending"
+        job["updated_at"] = time.time()
+
+    def finish_file_delivery():
+        shutil.rmtree(temp_dir, ignore_errors=True)
+        with jobs_condition:
+            jobs.pop(job_id, None)
+            jobs_condition.notify_all()
+
+    return FileResponse(
+        path=filepath,
+        filename=filename,
+        media_type="application/octet-stream",
+        background=BackgroundTask(finish_file_delivery)
+    )
