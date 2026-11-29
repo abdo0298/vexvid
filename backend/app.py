@@ -22,7 +22,7 @@ logger = logging.getLogger("vexvid")
 app = FastAPI(
     title="VexVid API",
     description="Shared video processing engine",
-    version="0.8.0"
+    version="0.9.0"
 )
 
 app.add_middleware(
@@ -30,10 +30,10 @@ app.add_middleware(
     allow_origins=["https://vexvid.pages.dev"],
     allow_credentials=False,
     allow_methods=["GET", "POST", "OPTIONS"],
-    allow_headers=["Content-Type"]
+    allow_headers=["Content-Type"],
+    expose_headers=["Content-Length", "Content-Disposition"]
 )
 
-# Supported platforms
 PLATFORMS = {
     "instagram.com": "Instagram",
     "facebook.com": "Facebook",
@@ -46,8 +46,6 @@ PLATFORMS = {
 }
 
 MAX_FILE_SIZE = 200 * 1024 * 1024
-
-# Standard qualities shown to users
 STANDARD_QUALITIES = [2160, 1440, 1080, 720, 480, 360, 240]
 
 request_history = defaultdict(deque)
@@ -55,7 +53,6 @@ rate_lock = Lock()
 download_semaphore = BoundedSemaphore(1)
 
 
-# Rate limiting
 def check_rate_limit(ip, action):
     limits = {
         "analyze": (20, 60),
@@ -86,7 +83,6 @@ def get_client_ip(request):
     return "unknown"
 
 
-# URL validation
 def detect_platform(url):
     try:
         parsed = urlparse(url)
@@ -116,10 +112,7 @@ def detect_platform(url):
 
 def validate_url(url):
     if not url or len(url) > 2048:
-        raise HTTPException(
-            status_code=400,
-            detail="Invalid URL"
-        )
+        raise HTTPException(status_code=400, detail="Invalid URL")
 
     platform = detect_platform(url)
 
@@ -132,7 +125,6 @@ def validate_url(url):
     return platform
 
 
-# Request models
 class AnalyzeRequest(BaseModel):
     url: str = Field(min_length=10, max_length=2048)
 
@@ -147,7 +139,6 @@ class DownloadRequest(BaseModel):
     )
 
 
-# Video analysis
 def get_video_info(url):
     options = {
         "quiet": True,
@@ -161,7 +152,6 @@ def get_video_info(url):
         return ydl.extract_info(url, download=False)
 
 
-# Convert actual heights into standard quality options
 def get_quality_map(info):
     available_heights = set()
 
@@ -194,27 +184,55 @@ def get_quality_map(info):
     return quality_map
 
 
-def format_quality_list(quality_map):
-    return [
-        {
+def get_quality_size(info, actual_height):
+    sizes = []
+
+    for item in info.get("formats", []):
+        if item.get("vcodec") == "none":
+            continue
+
+        if item.get("height") != actual_height:
+            continue
+
+        size = item.get("filesize") or item.get("filesize_approx")
+
+        if isinstance(size, (int, float)) and size > 0:
+            sizes.append(int(size))
+
+    if sizes:
+        return max(sizes)
+
+    fallback = info.get("filesize") or info.get("filesize_approx")
+
+    if isinstance(fallback, (int, float)) and fallback > 0:
+        return int(fallback)
+
+    return None
+
+
+def format_quality_list(info, quality_map):
+    result = []
+
+    for standard, actual in sorted(
+        quality_map.items(),
+        reverse=True
+    ):
+        result.append({
             "value": str(standard),
             "label": f"{standard}p",
-            "source_height": actual
-        }
-        for standard, actual in sorted(
-            quality_map.items(),
-            reverse=True
-        )
-    ]
+            "source_height": actual,
+            "size_bytes": get_quality_size(info, actual)
+        })
+
+    return result
 
 
-# General routes
 @app.get("/")
 def home():
     return {
         "name": "VexVid API",
         "status": "running",
-        "version": "0.8.0"
+        "version": "0.9.0"
     }
 
 
@@ -223,16 +241,12 @@ def health():
     return {"status": "healthy"}
 
 
-# Analyze video
 @app.post("/api/analyze")
 def analyze_video(
     request: AnalyzeRequest,
     http_request: Request
 ):
-    check_rate_limit(
-        get_client_ip(http_request),
-        "analyze"
-    )
+    check_rate_limit(get_client_ip(http_request), "analyze")
 
     url = request.url.strip()
     platform = validate_url(url)
@@ -251,7 +265,14 @@ def analyze_video(
             "title": info.get("title"),
             "thumbnail": info.get("thumbnail"),
             "duration": info.get("duration"),
-            "available_qualities": format_quality_list(quality_map)
+            "filesize": (
+                info.get("filesize")
+                or info.get("filesize_approx")
+            ),
+            "available_qualities": format_quality_list(
+                info,
+                quality_map
+            )
         }
 
     except HTTPException:
@@ -266,22 +287,17 @@ def analyze_video(
         )
 
 
-# Cleanup
 def cleanup_download(temp_dir):
     shutil.rmtree(temp_dir, ignore_errors=True)
     download_semaphore.release()
 
 
-# Download video
 @app.post("/api/download")
 def download_video(
     request: DownloadRequest,
     http_request: Request
 ):
-    check_rate_limit(
-        get_client_ip(http_request),
-        "download"
-    )
+    check_rate_limit(get_client_ip(http_request), "download")
 
     url = request.url.strip()
     validate_url(url)
@@ -318,7 +334,6 @@ def download_video(
     temp_dir = None
 
     try:
-        # Re-analyze the video before downloading
         info = get_video_info(url)
 
         if not info:
@@ -331,14 +346,9 @@ def download_video(
             quality_map = get_quality_map(info)
 
             if request.source_height is not None:
-                # Use the actual height sent by the website.
                 actual_height = request.source_height
 
-                # Verify that this height still exists for this video
-                # and belongs to the selected standard quality.
-                expected_height = quality_map.get(standard_height)
-
-                if expected_height != actual_height:
+                if quality_map.get(standard_height) != actual_height:
                     raise HTTPException(
                         status_code=409,
                         detail=(
@@ -346,9 +356,7 @@ def download_video(
                             "available. Please analyze the video again."
                         )
                     )
-
             else:
-                # Backward compatibility with older website requests.
                 actual_height = quality_map.get(standard_height)
 
                 if actual_height is None:
@@ -388,9 +396,7 @@ def download_video(
             ydl.extract_info(url, download=True)
 
         files = [
-            path for path in glob.glob(
-                os.path.join(temp_dir, "*")
-            )
+            path for path in glob.glob(os.path.join(temp_dir, "*"))
             if os.path.isfile(path)
             and not path.endswith((".part", ".ytdl"))
         ]
@@ -408,10 +414,7 @@ def download_video(
             path=filepath,
             filename=os.path.basename(filepath),
             media_type="application/octet-stream",
-            background=BackgroundTask(
-                cleanup_download,
-                temp_dir
-            )
+            background=BackgroundTask(cleanup_download, temp_dir)
         )
 
     except HTTPException:
