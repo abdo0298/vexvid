@@ -19,11 +19,7 @@ import uuid
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("vexvid")
 
-app = FastAPI(
-    title="VexVid API",
-    description="Shared video processing engine",
-    version="1.0.0"
-)
+app = FastAPI(title="VexVid API", description="Shared video processing engine", version="1.0.1")
 
 app.add_middleware(
     CORSMiddleware,
@@ -47,12 +43,10 @@ PLATFORMS = {
 
 MAX_FILE_SIZE = 200 * 1024 * 1024
 STANDARD_QUALITIES = [2160, 1440, 1080, 720, 480, 360, 240]
-
 request_history = defaultdict(deque)
 rate_lock = Lock()
 
-# One Render process with two worker threads. Jobs are taken from the
-# deque in FIFO order. Keep Render's Uvicorn process count at one.
+# Two worker threads process jobs in FIFO order in one Render process.
 MAX_CONCURRENT_DOWNLOADS = 2
 JOB_TTL_SECONDS = 30 * 60
 jobs = {}
@@ -63,74 +57,45 @@ workers_started = False
 
 
 def check_rate_limit(ip, action):
-    limits = {
-        "analyze": (20, 60),
-        "download": (3, 60)
-    }
-
+    limits = {"analyze": (20, 60), "download": (3, 60)}
     maximum, period = limits[action]
     now = time.time()
 
     with rate_lock:
         history = request_history[(ip, action)]
-
         while history and now - history[0] > period:
             history.popleft()
-
         if len(history) >= maximum:
-            raise HTTPException(
-                status_code=429,
-                detail="Too many requests. Please wait and try again."
-            )
-
+            raise HTTPException(status_code=429, detail="Too many requests. Please wait and try again.")
         history.append(now)
 
 
 def get_client_ip(request):
-    if request.client:
-        return request.client.host
-    return "unknown"
+    return request.client.host if request.client else "unknown"
 
 
 def detect_platform(url):
     try:
         parsed = urlparse(url)
         host = (parsed.hostname or "").lower()
-
-        if parsed.scheme != "https":
+        if parsed.scheme != "https" or not host or parsed.username or parsed.password:
             return None
-
-        if not host or parsed.username or parsed.password:
+        if parsed.port not in (None, 443) or not parsed.path:
             return None
-
-        if parsed.port not in (None, 443):
-            return None
-
-        if not parsed.path:
-            return None
-
         for domain, name in PLATFORMS.items():
             if host == domain or host.endswith("." + domain):
                 return name
-
     except Exception:
         return None
-
     return None
 
 
 def validate_url(url):
     if not url or len(url) > 2048:
         raise HTTPException(status_code=400, detail="Invalid URL")
-
     platform = detect_platform(url)
-
     if not platform:
-        raise HTTPException(
-            status_code=400,
-            detail="Unsupported or invalid URL"
-        )
-
+        raise HTTPException(status_code=400, detail="Unsupported or invalid URL")
     return platform
 
 
@@ -141,11 +106,7 @@ class AnalyzeRequest(BaseModel):
 class DownloadRequest(BaseModel):
     url: str = Field(min_length=10, max_length=2048)
     quality: str = Field(default="best", max_length=10)
-    source_height: Optional[int] = Field(
-        default=None,
-        ge=200,
-        le=10000
-    )
+    source_height: Optional[int] = Field(default=None, ge=200, le=10000)
 
 
 def get_video_info(url):
@@ -156,106 +117,87 @@ def get_video_info(url):
         "noplaylist": True,
         "socket_timeout": 20
     }
-
     with yt_dlp.YoutubeDL(options) as ydl:
         return ydl.extract_info(url, download=False)
 
 
 def get_quality_map(info):
     available_heights = set()
-
     for item in info.get("formats", []):
         if item.get("vcodec") == "none":
             continue
-
         height = item.get("height")
-
         if isinstance(height, int) and height >= 200:
             available_heights.add(height)
 
     quality_map = {}
-
     for actual_height in available_heights:
-        standard = min(
-            STANDARD_QUALITIES,
-            key=lambda value: (abs(value - actual_height), -value)
-        )
-
+        standard = min(STANDARD_QUALITIES, key=lambda value: (abs(value - actual_height), -value))
         current = quality_map.get(standard)
-
-        if (
-            current is None
-            or abs(actual_height - standard)
-            < abs(current - standard)
-        ):
+        if current is None or abs(actual_height - standard) < abs(current - standard):
             quality_map[standard] = actual_height
-
     return quality_map
 
 
 def get_quality_size(info, actual_height):
     sizes = []
-
     for item in info.get("formats", []):
-        if item.get("vcodec") == "none":
+        if item.get("vcodec") == "none" or item.get("height") != actual_height:
             continue
-
-        if item.get("height") != actual_height:
-            continue
-
         size = item.get("filesize") or item.get("filesize_approx")
-
         if isinstance(size, (int, float)) and size > 0:
             sizes.append(int(size))
-
     if sizes:
         return max(sizes)
 
     fallback = info.get("filesize") or info.get("filesize_approx")
-
     if isinstance(fallback, (int, float)) and fallback > 0:
         return int(fallback)
-
     return None
 
 
 def format_quality_list(info, quality_map):
-    result = []
-
-    for standard, actual in sorted(
-        quality_map.items(),
-        reverse=True
-    ):
-        result.append({
+    return [
+        {
             "value": str(standard),
             "label": f"{standard}p",
             "source_height": actual,
             "size_bytes": get_quality_size(info, actual)
-        })
-
-    return result
+        }
+        for standard, actual in sorted(quality_map.items(), reverse=True)
+    ]
 
 
 def prune_old_jobs_locked():
     now = time.time()
-    expired_ids = []
-
-    for job_id, job in jobs.items():
-        if (
-            job["state"] in ("ready", "failed")
-            and now - job["updated_at"] > JOB_TTL_SECONDS
-        ):
-            expired_ids.append(job_id)
-
+    expired_ids = [
+        job_id for job_id, job in jobs.items()
+        if job["state"] in ("ready", "failed")
+        and now - job["updated_at"] > JOB_TTL_SECONDS
+    ]
     for job_id in expired_ids:
         job = jobs.pop(job_id, None)
         if job and job.get("temp_dir"):
             shutil.rmtree(job["temp_dir"], ignore_errors=True)
 
 
+def build_format_selector(quality, standard_height, requested_source_height):
+    if quality == "best":
+        return "bestvideo+bestaudio/best"
+
+    target_height = requested_source_height or standard_height
+    if not target_height:
+        return "bestvideo+bestaudio/best"
+
+    # Requested height or a lower height; then a combined format; finally best available.
+    return (
+        f"bestvideo[height<={target_height}]+bestaudio/"
+        f"best[height<={target_height}]/best"
+    )
+
+
 def perform_download(job_id, payload):
     temp_dir = None
-
     try:
         url = payload["url"]
         quality = payload["quality"]
@@ -263,55 +205,25 @@ def perform_download(job_id, payload):
         requested_source_height = payload["source_height"]
 
         info = get_video_info(url)
-
         if not info:
             raise Exception("Video information unavailable")
 
         if quality == "best":
-            format_selector = "bestvideo+bestaudio/best"
+            format_selector = build_format_selector(quality, standard_height, requested_source_height)
         else:
             quality_map = get_quality_map(info)
-
-            if requested_source_height is not None:
-                actual_height = requested_source_height
-
-                if quality_map.get(standard_height) != actual_height:
-                    raise HTTPException(
-                        status_code=409,
-                        detail=(
-                            "The selected video quality is no longer "
-                            "available. Please analyze the video again."
-                        )
-                    )
-            else:
-                actual_height = quality_map.get(standard_height)
-
-                if actual_height is None:
-                    raise HTTPException(
-                        status_code=404,
-                        detail="Requested quality is unavailable."
-                    )
+            actual_height = requested_source_height or quality_map.get(standard_height) or standard_height
 
             logger.info(
-                "Job %s selected quality: %sp, actual source height: %sp",
-                job_id,
-                standard_height,
-                actual_height
+                "Job %s requested quality: %sp; using flexible selector",
+                job_id, actual_height
             )
-
-            format_selector = (
-                f"bestvideo[height={actual_height}]+bestaudio/"
-                f"best[height={actual_height}]"
-            )
+            format_selector = build_format_selector(quality, standard_height, actual_height)
 
         temp_dir = tempfile.mkdtemp(prefix="vexvid_")
-
         options = {
             "format": format_selector,
-            "outtmpl": os.path.join(
-                temp_dir,
-                "%(title).80s.%(ext)s"
-            ),
+            "outtmpl": os.path.join(temp_dir, "%(title).80s.%(ext)s"),
             "quiet": True,
             "no_warnings": True,
             "noplaylist": True,
@@ -325,16 +237,13 @@ def perform_download(job_id, payload):
 
         files = [
             path for path in glob.glob(os.path.join(temp_dir, "*"))
-            if os.path.isfile(path)
-            and not path.endswith((".part", ".ytdl"))
+            if os.path.isfile(path) and not path.endswith((".part", ".ytdl"))
         ]
-
         if not files:
             raise Exception("Downloaded file not found")
 
         filepath = max(files, key=os.path.getsize)
         file_size = os.path.getsize(filepath)
-
         if file_size == 0 or file_size > MAX_FILE_SIZE:
             raise Exception("Invalid downloaded file size")
 
@@ -343,7 +252,6 @@ def perform_download(job_id, payload):
             if not job:
                 shutil.rmtree(temp_dir, ignore_errors=True)
                 return
-
             job["state"] = "ready"
             job["filepath"] = filepath
             job["filename"] = os.path.basename(filepath)
@@ -356,15 +264,9 @@ def perform_download(job_id, payload):
 
     except Exception as exc:
         logger.exception("Download job %s failed", job_id)
-
         if temp_dir:
             shutil.rmtree(temp_dir, ignore_errors=True)
-
-        detail = (
-            exc.detail if isinstance(exc, HTTPException)
-            else "Download failed. Please try another video or quality."
-        )
-
+        detail = exc.detail if isinstance(exc, HTTPException) else "Download failed. Please try another video or quality."
         with jobs_condition:
             job = jobs.get(job_id)
             if job:
@@ -379,29 +281,22 @@ def download_worker():
         with jobs_condition:
             while not pending_jobs:
                 jobs_condition.wait()
-
             job_id = pending_jobs.popleft()
             job = jobs.get(job_id)
-
             if not job:
                 continue
-
             job["state"] = "processing"
             job["updated_at"] = time.time()
             payload = dict(job["payload"])
-
         perform_download(job_id, payload)
 
 
 def start_download_workers():
     global workers_started
-
     with jobs_condition:
         if workers_started:
             return
-
         workers_started = True
-
         for index in range(MAX_CONCURRENT_DOWNLOADS):
             thread = Thread(
                 target=download_worker,
@@ -409,11 +304,7 @@ def start_download_workers():
                 daemon=True
             )
             thread.start()
-
-    logger.info(
-        "VexVid download queue started with %s workers",
-        MAX_CONCURRENT_DOWNLOADS
-    )
+    logger.info("VexVid download queue started with %s workers", MAX_CONCURRENT_DOWNLOADS)
 
 
 @app.on_event("startup")
@@ -423,91 +314,55 @@ def on_startup():
 
 @app.get("/")
 def home():
-    return {
-        "name": "VexVid API",
-        "status": "running",
-        "version": "1.0.0"
-    }
+    return {"name": "VexVid API", "status": "running", "version": "1.0.1"}
 
 
 @app.get("/health")
 def health():
-    return {
-        "status": "healthy",
-        "download_workers": MAX_CONCURRENT_DOWNLOADS
-    }
+    return {"status": "healthy", "download_workers": MAX_CONCURRENT_DOWNLOADS}
 
 
 @app.post("/api/analyze")
-def analyze_video(
-    request: AnalyzeRequest,
-    http_request: Request
-):
+def analyze_video(request: AnalyzeRequest, http_request: Request):
     check_rate_limit(get_client_ip(http_request), "analyze")
-
     url = request.url.strip()
     platform = validate_url(url)
 
     try:
         info = get_video_info(url)
-
         if not info:
             raise Exception("Video information unavailable")
-
         quality_map = get_quality_map(info)
-
         return {
             "success": True,
             "platform": platform,
             "title": info.get("title"),
             "thumbnail": info.get("thumbnail"),
             "duration": info.get("duration"),
-            "filesize": (
-                info.get("filesize")
-                or info.get("filesize_approx")
-            ),
-            "available_qualities": format_quality_list(
-                info,
-                quality_map
-            )
+            "filesize": info.get("filesize") or info.get("filesize_approx"),
+            "available_qualities": format_quality_list(info, quality_map)
         }
-
     except HTTPException:
         raise
-
     except Exception:
         logger.exception("Video analysis failed")
-
-        raise HTTPException(
-            status_code=422,
-            detail="Could not analyze this video. Please try another link."
-        )
+        raise HTTPException(status_code=422, detail="Could not analyze this video. Please try another link.")
 
 
 @app.post("/api/download")
-def create_download_job(
-    request: DownloadRequest,
-    http_request: Request
-):
+def create_download_job(request: DownloadRequest, http_request: Request):
     check_rate_limit(get_client_ip(http_request), "download")
-
     url = request.url.strip()
     validate_url(url)
-
     quality = request.quality.strip().lower()
 
     if quality != "best":
         try:
             standard_height = int(quality)
-
             if standard_height not in STANDARD_QUALITIES:
                 raise ValueError()
-
         except ValueError:
-            raise HTTPException(
-                status_code=400,
-                detail="Invalid video quality"
-            )
+            raise HTTPException(status_code=400, detail="Invalid video quality")
     else:
         standard_height = None
 
@@ -518,9 +373,7 @@ def create_download_job(
         )
 
     start_download_workers()
-
     job_id = uuid.uuid4().hex
-
     payload = {
         "url": url,
         "quality": quality,
@@ -530,7 +383,6 @@ def create_download_job(
 
     with jobs_condition:
         prune_old_jobs_locked()
-
         jobs[job_id] = {
             "state": "queued",
             "payload": payload,
@@ -542,17 +394,11 @@ def create_download_job(
             "temp_dir": None,
             "error": None
         }
-
         pending_jobs.append(job_id)
         jobs_condition.notify()
 
     logger.info("Created download job %s", job_id)
-
-    return {
-        "success": True,
-        "job_id": job_id,
-        "status": "processing"
-    }
+    return {"success": True, "job_id": job_id, "status": "processing"}
 
 
 @app.get("/api/download/status/{job_id}")
@@ -560,12 +406,8 @@ def get_download_status(job_id: str):
     with jobs_condition:
         prune_old_jobs_locked()
         job = jobs.get(job_id)
-
         if not job:
-            raise HTTPException(
-                status_code=404,
-                detail="Download request not found or expired."
-            )
+            raise HTTPException(status_code=404, detail="Download request not found or expired.")
 
         if job["state"] == "failed":
             return {
@@ -573,43 +415,25 @@ def get_download_status(job_id: str):
                 "status": "failed",
                 "detail": job["error"] or "Download failed."
             }
-
         if job["state"] == "ready":
-            return {
-                "success": True,
-                "status": "ready",
-                "file_size": job["file_size"]
-            }
+            return {"success": True, "status": "ready", "file_size": job["file_size"]}
 
-        # Do not expose queue position or queue terminology to the client.
-        return {
-            "success": True,
-            "status": "processing"
-        }
+        # Queue position is deliberately not exposed to the client.
+        return {"success": True, "status": "processing"}
 
 
 @app.get("/api/download/file/{job_id}")
 def get_download_file(job_id: str):
     with jobs_condition:
         job = jobs.get(job_id)
-
         if not job:
-            raise HTTPException(
-                status_code=404,
-                detail="Download request not found or expired."
-            )
-
+            raise HTTPException(status_code=404, detail="Download request not found or expired.")
         if job["state"] != "ready" or not job["filepath"]:
-            raise HTTPException(
-                status_code=409,
-                detail="The video is not ready yet."
-            )
+            raise HTTPException(status_code=409, detail="The video is not ready yet.")
 
         filepath = job["filepath"]
         filename = job["filename"]
         temp_dir = job["temp_dir"]
-
-        # Prevent a second request from downloading the same job file.
         job["state"] = "sending"
         job["updated_at"] = time.time()
 
