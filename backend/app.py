@@ -21,7 +21,7 @@ logger = logging.getLogger("vexvid")
 app = FastAPI(
     title="VexVid API",
     description="Shared video processing engine",
-    version="0.6.0"
+    version="0.7.0"
 )
 
 app.add_middleware(
@@ -32,6 +32,7 @@ app.add_middleware(
     allow_headers=["Content-Type"]
 )
 
+# Supported platforms
 PLATFORMS = {
     "instagram.com": "Instagram",
     "facebook.com": "Facebook",
@@ -45,11 +46,15 @@ PLATFORMS = {
 
 MAX_FILE_SIZE = 200 * 1024 * 1024
 
+# Standard qualities shown to users
+STANDARD_QUALITIES = [2160, 1440, 1080, 720, 480, 360, 240]
+
 request_history = defaultdict(deque)
 rate_lock = Lock()
 download_semaphore = BoundedSemaphore(1)
 
 
+# Rate limiting
 def check_rate_limit(ip, action):
     limits = {
         "analyze": (20, 60),
@@ -80,6 +85,7 @@ def get_client_ip(request):
     return "unknown"
 
 
+# URL validation
 def detect_platform(url):
     try:
         parsed = urlparse(url)
@@ -125,6 +131,7 @@ def validate_url(url):
     return platform
 
 
+# Request models
 class AnalyzeRequest(BaseModel):
     url: str = Field(min_length=10, max_length=2048)
 
@@ -134,20 +141,7 @@ class DownloadRequest(BaseModel):
     quality: str = Field(default="best", max_length=10)
 
 
-@app.get("/")
-def home():
-    return {
-        "name": "VexVid API",
-        "status": "running",
-        "version": "0.6.0"
-    }
-
-
-@app.get("/health")
-def health():
-    return {"status": "healthy"}
-
-
+# Video analysis
 def get_video_info(url):
     options = {
         "quiet": True,
@@ -161,8 +155,9 @@ def get_video_info(url):
         return ydl.extract_info(url, download=False)
 
 
-def extract_qualities(info):
-    heights = set()
+# Convert actual heights into standard quality options
+def get_quality_map(info):
+    available_heights = set()
 
     for item in info.get("formats", []):
         if item.get("vcodec") == "none":
@@ -170,12 +165,55 @@ def extract_qualities(info):
 
         height = item.get("height")
 
-        if isinstance(height, int) and height >= 144:
-            heights.add(height)
+        if isinstance(height, int) and height >= 200:
+            available_heights.add(height)
 
-    return sorted(heights, reverse=True)
+    quality_map = {}
+
+    for actual_height in available_heights:
+        standard = min(
+            STANDARD_QUALITIES,
+            key=lambda value: (abs(value - actual_height), -value)
+        )
+
+        current = quality_map.get(standard)
+
+        if current is None or abs(actual_height - standard) < abs(current - standard):
+            quality_map[standard] = actual_height
+
+    return quality_map
 
 
+def format_quality_list(quality_map):
+    return [
+        {
+            "value": str(standard),
+            "label": f"{standard}p",
+            "source_height": actual
+        }
+        for standard, actual in sorted(
+            quality_map.items(),
+            reverse=True
+        )
+    ]
+
+
+# General routes
+@app.get("/")
+def home():
+    return {
+        "name": "VexVid API",
+        "status": "running",
+        "version": "0.7.0"
+    }
+
+
+@app.get("/health")
+def health():
+    return {"status": "healthy"}
+
+
+# Analyze video
 @app.post("/api/analyze")
 def analyze_video(
     request: AnalyzeRequest,
@@ -195,7 +233,7 @@ def analyze_video(
         if not info:
             raise Exception("Video information unavailable")
 
-        qualities = extract_qualities(info)
+        quality_map = get_quality_map(info)
 
         return {
             "success": True,
@@ -203,7 +241,7 @@ def analyze_video(
             "title": info.get("title"),
             "thumbnail": info.get("thumbnail"),
             "duration": info.get("duration"),
-            "available_qualities": qualities
+            "available_qualities": format_quality_list(quality_map)
         }
 
     except HTTPException:
@@ -218,11 +256,13 @@ def analyze_video(
         )
 
 
+# Cleanup
 def cleanup_download(temp_dir):
     shutil.rmtree(temp_dir, ignore_errors=True)
     download_semaphore.release()
 
 
+# Download video
 @app.post("/api/download")
 def download_video(
     request: DownloadRequest,
@@ -240,9 +280,11 @@ def download_video(
 
     if quality != "best":
         try:
-            height = int(quality)
-            if height < 144 or height > 4320:
+            standard_height = int(quality)
+
+            if standard_height not in STANDARD_QUALITIES:
                 raise ValueError()
+
         except ValueError:
             raise HTTPException(
                 status_code=400,
@@ -255,16 +297,30 @@ def download_video(
             detail="VexVid is busy. Please try again shortly."
         )
 
-    temp_dir = tempfile.mkdtemp(prefix="vexvid_")
+    temp_dir = None
 
     try:
+        # Re-analyze the video before downloading
+        info = get_video_info(url)
+
+        if not info:
+            raise Exception("Video information unavailable")
+
         if quality == "best":
             format_selector = "bestvideo+bestaudio/best"
         else:
+            quality_map = get_quality_map(info)
+            actual_height = quality_map.get(standard_height)
+
+            if actual_height is None:
+                raise Exception("Requested quality is unavailable")
+
             format_selector = (
-                f"bestvideo[height<={height}]+bestaudio/"
-                f"best[height<={height}]"
+                f"bestvideo[height={actual_height}]+bestaudio/"
+                f"best[height={actual_height}]"
             )
+
+        temp_dir = tempfile.mkdtemp(prefix="vexvid_")
 
         options = {
             "format": format_selector,
@@ -313,10 +369,12 @@ def download_video(
     except Exception:
         logger.exception("Video download failed")
 
-        shutil.rmtree(temp_dir, ignore_errors=True)
+        if temp_dir:
+            shutil.rmtree(temp_dir, ignore_errors=True)
+
         download_semaphore.release()
 
         raise HTTPException(
             status_code=422,
-            detail="Download failed. Please try another quality or video."
+            detail="Download failed. Please try another video or quality."
         )
