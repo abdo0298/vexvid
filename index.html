@@ -23,7 +23,6 @@ body {
   isolation: isolate;
 }
 
-/* THABET watermark */
 body::before {
   content: "THABET";
   position: fixed;
@@ -39,9 +38,7 @@ body::before {
   z-index: -1;
 }
 
-header,
-main,
-footer {
+header, main, footer {
   position: relative;
   z-index: 1;
 }
@@ -271,7 +268,6 @@ footer {
   line-height: 2;
 }
 
-/* Founder signature */
 .founder {
   margin: 8px 0;
   color: #64748b;
@@ -360,12 +356,7 @@ footer {
       Select video quality
     </label>
 
-    <select id="quality">
-      <option value="best">Best quality</option>
-      <option value="1080">1080p</option>
-      <option value="720">720p</option>
-      <option value="sd">SD (480p)</option>
-    </select>
+    <select id="quality"></select>
 
     <button id="downloadBtn" onclick="downloadVideo()">
       Download Video ↓
@@ -418,9 +409,22 @@ function getPlatform(url) {
   const host = new URL(url).hostname.toLowerCase();
 
   if (host === "instagram.com" || host.endsWith(".instagram.com")) return "Instagram";
-  if (host === "facebook.com" || host.endsWith(".facebook.com") || host === "fb.watch") return "Facebook";
+
+  if (
+    host === "facebook.com" ||
+    host.endsWith(".facebook.com") ||
+    host === "fb.watch"
+  ) return "Facebook";
+
   if (host === "tiktok.com" || host.endsWith(".tiktok.com")) return "TikTok";
-  if (host === "x.com" || host.endsWith(".x.com") || host === "twitter.com" || host.endsWith(".twitter.com")) return "X";
+
+  if (
+    host === "x.com" ||
+    host.endsWith(".x.com") ||
+    host === "twitter.com" ||
+    host.endsWith(".twitter.com")
+  ) return "X";
+
   if (
     host === "pinterest.com" ||
     host.endsWith(".pinterest.com") ||
@@ -434,10 +438,12 @@ async function processVideo() {
   const input = document.getElementById("videoUrl");
   const button = document.getElementById("processBtn");
   const result = document.getElementById("result");
+  const qualitySelect = document.getElementById("quality");
 
   const url = input.value.trim();
 
   result.style.display = "none";
+  qualitySelect.innerHTML = "";
 
   if (!url) {
     showMessage("Please paste a video URL first.", "#dc2626");
@@ -477,6 +483,13 @@ async function processVideo() {
       throw new Error(data.detail || "Could not analyze this video.");
     }
 
+    if (
+      !Array.isArray(data.available_qualities) ||
+      data.available_qualities.length === 0
+    ) {
+      throw new Error("No downloadable qualities found.");
+    }
+
     document.getElementById("videoTitle").textContent =
       data.title || "Video found";
 
@@ -489,8 +502,21 @@ async function processVideo() {
       thumbnail.src = data.thumbnail;
       thumbnail.style.display = "block";
     } else {
+      thumbnail.removeAttribute("src");
       thumbnail.style.display = "none";
     }
+
+    data.available_qualities.forEach(item => {
+      const option = document.createElement("option");
+
+      option.value = String(item.source_height);
+      option.textContent = item.label;
+
+      // Keep the standard quality separately.
+      option.dataset.quality = String(item.value);
+
+      qualitySelect.appendChild(option);
+    });
 
     result.style.display = "block";
 
@@ -498,6 +524,7 @@ async function processVideo() {
 
   } catch (error) {
     showMessage(error.message || "Something went wrong.", "#dc2626");
+
   } finally {
     button.disabled = false;
     button.textContent = "Analyze Video →";
@@ -506,10 +533,24 @@ async function processVideo() {
 
 async function downloadVideo() {
   const button = document.getElementById("downloadBtn");
-  const quality = document.getElementById("quality").value;
+  const qualitySelect = document.getElementById("quality");
+  const selectedOption = qualitySelect.options[qualitySelect.selectedIndex];
 
   if (!currentVideoUrl) {
     showMessage("Please analyze a video first.", "#dc2626");
+    return;
+  }
+
+  if (!selectedOption) {
+    showMessage("Please select a video quality.", "#dc2626");
+    return;
+  }
+
+  const sourceHeight = Number(selectedOption.value);
+  const standardQuality = selectedOption.dataset.quality;
+
+  if (!Number.isInteger(sourceHeight) || sourceHeight < 1) {
+    showMessage("Invalid video quality.", "#dc2626");
     return;
   }
 
@@ -525,7 +566,8 @@ async function downloadVideo() {
       },
       body: JSON.stringify({
         url: currentVideoUrl,
-        quality: quality
+        quality: standardQuality,
+        source_height: sourceHeight
       })
     });
 
@@ -562,6 +604,7 @@ async function downloadVideo() {
 
   } catch (error) {
     showMessage(error.message || "Download failed.", "#dc2626");
+
   } finally {
     button.disabled = false;
     button.textContent = "Download Video ↓";
