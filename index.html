@@ -248,6 +248,17 @@ select {
   color: #64748b;
 }
 
+.download-controls {
+  display: flex;
+  gap: 10px;
+  margin-top: 15px;
+}
+.download-controls button { flex: 1; }
+.secondary-btn { background: #e2e8f0; color: #17243a; }
+.secondary-btn:hover { background: #cbd5e1; }
+.cancel-btn { background: #dc2626; }
+.cancel-btn:hover { background: #b91c1c; }
+
 #successContainer {
   display: none;
   margin-top: 20px;
@@ -361,10 +372,18 @@ footer {
     <h3 id="videoTitle"></h3>
     <p id="videoInfo"></p>
 
-    <label class="quality-label" for="quality">Select video quality</label>
-    <select id="quality"></select>
+    <label class="quality-label" for="downloadType">Download Type</label>
+    <select id="downloadType">
+      <option value="video">Video</option>
+      <option value="audio">Audio Only</option>
+    </select>
 
-    <button id="downloadBtn" onclick="downloadVideo()">Download Video ↓</button>
+    <div id="qualityGroup">
+      <label class="quality-label" for="quality">Select video quality</label>
+      <select id="quality"></select>
+    </div>
+
+    <button id="downloadBtn" onclick="downloadVideo()">Download ↓</button>
 
     <div id="progressContainer">
       <div class="progress-heading">
@@ -377,6 +396,10 @@ footer {
       <div id="progressDetails">
         <span id="downloadedSize">0 MB</span>
         <span id="totalSize">Calculating...</span>
+      </div>
+      <div class="download-controls">
+        <button type="button" id="pauseBtn" class="secondary-btn" onclick="togglePause()">Pause</button>
+        <button type="button" id="cancelBtn" class="cancel-btn" onclick="cancelDownload()">Cancel</button>
       </div>
     </div>
 
@@ -420,6 +443,21 @@ const API_URL = "https://vexvid.onrender.com";
 let currentVideoUrl = "";
 let activeDownload = false;
 let pollingCancelled = false;
+let activeJobId = null;
+let activeReader = null;
+let activeController = null;
+let pauseRequested = false;
+let resumeWaiter = null;
+let downloadCancelled = false;
+
+function waitIfPaused() {
+  if (!pauseRequested) return Promise.resolve();
+  return new Promise(resolve => { resumeWaiter = resolve; });
+}
+
+function updateControlButtons() {
+  document.getElementById("pauseBtn").textContent = pauseRequested ? "Resume" : "Pause";
+}
 
 function showMessage(text, color = "#2563eb") {
   const message = document.getElementById("message");
@@ -474,6 +512,11 @@ function updateSelectedSize() {
 }
 
 document.getElementById("quality").addEventListener("change", updateSelectedSize);
+
+document.getElementById("downloadType").addEventListener("change", () => {
+  const audioOnly = document.getElementById("downloadType").value === "audio";
+  document.getElementById("qualityGroup").style.display = audioOnly ? "none" : "block";
+});
 
 async function processVideo() {
   if (activeDownload) return;
@@ -544,6 +587,8 @@ async function processVideo() {
 
     document.getElementById("progressContainer").style.display = "none";
     document.getElementById("successContainer").style.display = "none";
+    document.getElementById("downloadType").value = "video";
+    document.getElementById("qualityGroup").style.display = "block";
     result.style.display = "block";
     showMessage("Video analyzed successfully. Choose a quality.");
 
@@ -583,14 +628,22 @@ async function waitForJob(jobId, estimatedSize) {
     if (data.status === "failed") {
       throw new Error(data.detail || "Download failed.");
     }
+    if (data.status === "cancelled" || downloadCancelled) {
+      throw new Error("Download cancelled.");
+    }
+    if (data.status === "paused") {
+      document.getElementById("progressStatus").textContent = "Paused";
+      await waitIfPaused();
+      continue;
+    }
 
     if (data.status === "ready") {
       return data.file_size || estimatedSize || 0;
     }
 
     // The client sees a normal download message; queue position is never exposed.
-    showMessage("جاري التحميل...");
-    document.getElementById("progressStatus").textContent = "جاري التحميل...";
+    showMessage("Preparing download...");
+    document.getElementById("progressStatus").textContent = "Preparing download...";
     await sleep(1800);
   }
 
@@ -599,7 +652,8 @@ async function waitForJob(jobId, estimatedSize) {
 
 async function receiveFile(jobId, estimatedSize) {
   const response = await fetch(
-    API_URL + "/api/download/file/" + encodeURIComponent(jobId)
+    API_URL + "/api/download/file/" + encodeURIComponent(jobId),
+    { signal: activeController?.signal }
   );
 
   if (!response.ok) {
@@ -619,12 +673,15 @@ async function receiveFile(jobId, estimatedSize) {
     : estimatedSize;
 
   const reader = response.body.getReader();
+  activeReader = reader;
   const chunks = [];
   let downloaded = 0;
 
   document.getElementById("progressStatus").textContent = "Downloading to your device...";
 
   while (true) {
+    await waitIfPaused();
+    if (downloadCancelled) throw new Error("Download cancelled.");
     const result = await reader.read();
     if (result.done) break;
 
@@ -678,34 +735,41 @@ async function downloadVideo() {
     return;
   }
 
-  if (!selectedOption) {
+  const audioOnly = document.getElementById("downloadType").value === "audio";
+  if (!audioOnly && !selectedOption) {
     showMessage("Please select a video quality.", "#dc2626");
     return;
   }
+  const sourceHeight = audioOnly ? null : Number(selectedOption?.value);
+  const standardQuality = audioOnly ? "best" : selectedOption?.dataset.quality;
+  const estimatedSize = audioOnly ? 0 : (Number(selectedOption?.dataset.size) || 0);
 
-  const sourceHeight = Number(selectedOption.value);
-  const standardQuality = selectedOption.dataset.quality;
-  const estimatedSize = Number(selectedOption.dataset.size) || 0;
-
-  if (!Number.isInteger(sourceHeight) || sourceHeight < 1) {
+  if (!audioOnly && (!Number.isInteger(sourceHeight) || sourceHeight < 1)) {
     showMessage("Invalid video quality.", "#dc2626");
     return;
   }
 
   activeDownload = true;
   pollingCancelled = false;
+  downloadCancelled = false;
+  pauseRequested = false;
+  activeJobId = null;
   button.disabled = true;
-  button.textContent = "جاري التحميل...";
+  button.textContent = "Downloading...";
   document.getElementById("quality").disabled = true;
+  document.getElementById("downloadType").disabled = true;
+  updateControlButtons();
 
   const progressContainer = document.getElementById("progressContainer");
   const successContainer = document.getElementById("successContainer");
 
   successContainer.style.display = "none";
   progressContainer.style.display = "block";
-  document.getElementById("progressStatus").textContent = "جاري التحميل...";
+  document.getElementById("progressStatus").textContent = "Preparing download...";
+  document.getElementById("pauseBtn").disabled = false;
+  document.getElementById("cancelBtn").disabled = false;
   updateProgress(0, 0, estimatedSize);
-  showMessage("جاري التحميل...");
+  showMessage("Preparing download...");
 
   try {
     // Create a job. Server workers process jobs in FIFO order, with two active downloads.
@@ -715,7 +779,8 @@ async function downloadVideo() {
       body: JSON.stringify({
         url: currentVideoUrl,
         quality: standardQuality,
-        source_height: sourceHeight
+        source_height: sourceHeight,
+        audio_only: audioOnly
       })
     });
 
@@ -726,8 +791,15 @@ async function downloadVideo() {
     }
 
     if (!createData.job_id) throw new Error("The server did not return a download ID.");
+    activeJobId = createData.job_id;
+    if (downloadCancelled) {
+      await sendControl("cancel");
+      throw new Error("Download cancelled.");
+    }
+    if (pauseRequested) await sendControl("pause");
 
     const finalSize = await waitForJob(createData.job_id, estimatedSize);
+    activeController = new AbortController();
     const downloadedSize = await receiveFile(createData.job_id, finalSize);
 
     progressContainer.style.display = "none";
@@ -738,14 +810,68 @@ async function downloadVideo() {
     showMessage("Download completed successfully", "#16a34a");
 
   } catch (error) {
-    document.getElementById("progressStatus").textContent = "Download failed";
-    showMessage(error.message || "Download failed.", "#dc2626");
+    document.getElementById("progressStatus").textContent = downloadCancelled ? "Cancelled" : "Download failed";
+    showMessage(error.message || "Download failed.", downloadCancelled ? "#64748b" : "#dc2626");
   } finally {
     activeDownload = false;
     button.disabled = false;
-    button.textContent = "Download Video ↓";
+    button.textContent = "Download ↓";
     document.getElementById("quality").disabled = false;
+    document.getElementById("downloadType").disabled = false;
+    document.getElementById("pauseBtn").disabled = true;
+    document.getElementById("cancelBtn").disabled = true;
+    activeJobId = null;
+    activeReader = null;
+    activeController = null;
+    pauseRequested = false;
   }
+}
+
+async function sendControl(action) {
+  if (!activeJobId) return;
+  try {
+    await fetch(API_URL + "/api/download/control/" + encodeURIComponent(activeJobId), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action })
+    });
+  } catch (_) {}
+}
+
+async function togglePause() {
+  if (!activeDownload || downloadCancelled) return;
+  pauseRequested = !pauseRequested;
+  updateControlButtons();
+  if (pauseRequested) {
+    document.getElementById("progressStatus").textContent = "Paused";
+    await sendControl("pause");
+  } else {
+    document.getElementById("progressStatus").textContent = "Resuming...";
+    await sendControl("resume");
+    if (resumeWaiter) {
+      const resolve = resumeWaiter;
+      resumeWaiter = null;
+      resolve();
+    }
+  }
+}
+
+async function cancelDownload() {
+  if (!activeDownload || downloadCancelled) return;
+  downloadCancelled = true;
+  pollingCancelled = true;
+  pauseRequested = false;
+  if (resumeWaiter) {
+    const resolve = resumeWaiter;
+    resumeWaiter = null;
+    resolve();
+  }
+  if (activeReader) {
+    try { await activeReader.cancel(); } catch (_) {}
+  }
+  if (activeController) activeController.abort();
+  await sendControl("cancel");
+  document.getElementById("progressStatus").textContent = "Cancelling...";
 }
 </script>
 </body>
