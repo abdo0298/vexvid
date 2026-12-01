@@ -5,7 +5,7 @@ from starlette.background import BackgroundTask
 from pydantic import BaseModel, Field
 from urllib.parse import urlparse
 from collections import defaultdict, deque
-from threading import Lock, Thread, Condition
+from threading import Lock, Thread, Condition, Event
 from typing import Optional
 import yt_dlp
 import os
@@ -19,7 +19,7 @@ import uuid
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("vexvid")
 
-app = FastAPI(title="VexVid API", description="Shared video processing engine", version="1.0.1")
+app = FastAPI(title="VexVid API", description="Shared video processing engine", version="1.1.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -107,6 +107,36 @@ class DownloadRequest(BaseModel):
     url: str = Field(min_length=10, max_length=2048)
     quality: str = Field(default="best", max_length=10)
     source_height: Optional[int] = Field(default=None, ge=200, le=10000)
+    audio_only: bool = False
+
+
+class DownloadControlRequest(BaseModel):
+    action: str = Field(min_length=4, max_length=8)
+
+
+class DownloadCancelled(Exception):
+    pass
+
+
+def wait_until_resumed(job_id):
+    with jobs_condition:
+        job = jobs.get(job_id)
+        if not job:
+            raise DownloadCancelled()
+        resume_event = job["resume_event"]
+        cancel_event = job["cancel_event"]
+
+    while not resume_event.wait(0.25):
+        if cancel_event.is_set():
+            raise DownloadCancelled()
+
+    if cancel_event.is_set():
+        raise DownloadCancelled()
+
+
+def yt_progress_hook(job_id, status):
+    if status.get("status") == "downloading":
+        wait_until_resumed(job_id)
 
 
 def get_video_info(url):
@@ -172,7 +202,7 @@ def prune_old_jobs_locked():
     now = time.time()
     expired_ids = [
         job_id for job_id, job in jobs.items()
-        if job["state"] in ("ready", "failed")
+        if job["state"] in ("ready", "failed", "cancelled")
         and now - job["updated_at"] > JOB_TTL_SECONDS
     ]
     for job_id in expired_ids:
@@ -199,26 +229,35 @@ def build_format_selector(quality, standard_height, requested_source_height):
 def perform_download(job_id, payload):
     temp_dir = None
     try:
+        wait_until_resumed(job_id)
         url = payload["url"]
+        audio_only = payload.get("audio_only", False)
         quality = payload["quality"]
         standard_height = payload["standard_height"]
         requested_source_height = payload["source_height"]
 
-        info = get_video_info(url)
-        if not info:
-            raise Exception("Video information unavailable")
-
-        if quality == "best":
-            format_selector = build_format_selector(quality, standard_height, requested_source_height)
+        if audio_only:
+            format_selector = "bestaudio/best"
         else:
-            quality_map = get_quality_map(info)
-            actual_height = requested_source_height or quality_map.get(standard_height) or standard_height
+            info = get_video_info(url)
+            if not info:
+                raise Exception("Video information unavailable")
+            if quality == "best":
+                format_selector = build_format_selector(quality, standard_height, requested_source_height)
+            else:
+                quality_map = get_quality_map(info)
+                actual_height = requested_source_height or quality_map.get(standard_height) or standard_height
+                logger.info("Job %s requested quality: %sp; using flexible selector", job_id, actual_height)
+                format_selector = build_format_selector(quality, standard_height, actual_height)
 
-            logger.info(
-                "Job %s requested quality: %sp; using flexible selector",
-                job_id, actual_height
-            )
-            format_selector = build_format_selector(quality, standard_height, actual_height)
+        with jobs_condition:
+            job = jobs.get(job_id)
+            if not job:
+                raise DownloadCancelled()
+            if job["cancel_event"].is_set():
+                raise DownloadCancelled()
+            if job["state"] != "paused":
+                job["state"] = "processing"
 
         temp_dir = tempfile.mkdtemp(prefix="vexvid_")
         options = {
@@ -229,12 +268,17 @@ def perform_download(job_id, payload):
             "noplaylist": True,
             "socket_timeout": 30,
             "max_filesize": MAX_FILE_SIZE,
-            "merge_output_format": "mp4"
+            "continuedl": True,
+            "progress_hooks": [lambda status: yt_progress_hook(job_id, status)],
         }
+        if not audio_only:
+            options["merge_output_format"] = "mp4"
 
         with yt_dlp.YoutubeDL(options) as ydl:
+            wait_until_resumed(job_id)
             ydl.extract_info(url, download=True)
 
+        wait_until_resumed(job_id)
         files = [
             path for path in glob.glob(os.path.join(temp_dir, "*"))
             if os.path.isfile(path) and not path.endswith((".part", ".ytdl"))
@@ -249,9 +293,8 @@ def perform_download(job_id, payload):
 
         with jobs_condition:
             job = jobs.get(job_id)
-            if not job:
-                shutil.rmtree(temp_dir, ignore_errors=True)
-                return
+            if not job or job["cancel_event"].is_set():
+                raise DownloadCancelled()
             job["state"] = "ready"
             job["filepath"] = filepath
             job["filename"] = os.path.basename(filepath)
@@ -262,6 +305,18 @@ def perform_download(job_id, payload):
 
         logger.info("Job %s is ready (%s bytes)", job_id, file_size)
 
+    except DownloadCancelled:
+        if temp_dir:
+            shutil.rmtree(temp_dir, ignore_errors=True)
+        with jobs_condition:
+            job = jobs.get(job_id)
+            if job:
+                job["state"] = "cancelled"
+                job["temp_dir"] = None
+                job["updated_at"] = time.time()
+                jobs_condition.notify_all()
+        logger.info("Job %s was cancelled", job_id)
+
     except Exception as exc:
         logger.exception("Download job %s failed", job_id)
         if temp_dir:
@@ -270,8 +325,11 @@ def perform_download(job_id, payload):
         with jobs_condition:
             job = jobs.get(job_id)
             if job:
-                job["state"] = "failed"
-                job["error"] = detail
+                if job["cancel_event"].is_set():
+                    job["state"] = "cancelled"
+                else:
+                    job["state"] = "failed"
+                    job["error"] = detail
                 job["updated_at"] = time.time()
                 jobs_condition.notify_all()
 
@@ -285,7 +343,12 @@ def download_worker():
             job = jobs.get(job_id)
             if not job:
                 continue
-            job["state"] = "processing"
+            if job["cancel_event"].is_set():
+                job["state"] = "cancelled"
+                job["updated_at"] = time.time()
+                continue
+            if job["state"] != "paused":
+                job["state"] = "processing"
             job["updated_at"] = time.time()
             payload = dict(job["payload"])
         perform_download(job_id, payload)
@@ -366,11 +429,14 @@ def create_download_job(request: DownloadRequest, http_request: Request):
     else:
         standard_height = None
 
-    if request.source_height is not None and standard_height is None:
+    if not request.audio_only and request.source_height is not None and standard_height is None:
         raise HTTPException(
             status_code=400,
             detail="A standard quality must be provided with source_height."
         )
+
+    if request.audio_only:
+        standard_height = None
 
     start_download_workers()
     job_id = uuid.uuid4().hex
@@ -378,7 +444,8 @@ def create_download_job(request: DownloadRequest, http_request: Request):
         "url": url,
         "quality": quality,
         "standard_height": standard_height,
-        "source_height": request.source_height
+        "source_height": request.source_height,
+        "audio_only": request.audio_only
     }
 
     with jobs_condition:
@@ -392,13 +459,57 @@ def create_download_job(request: DownloadRequest, http_request: Request):
             "filename": None,
             "file_size": None,
             "temp_dir": None,
-            "error": None
+            "error": None,
+            "resume_event": Event(),
+            "cancel_event": Event()
         }
+        jobs[job_id]["resume_event"].set()
         pending_jobs.append(job_id)
         jobs_condition.notify()
 
     logger.info("Created download job %s", job_id)
     return {"success": True, "job_id": job_id, "status": "processing"}
+
+
+@app.post("/api/download/control/{job_id}")
+def control_download(job_id: str, request: DownloadControlRequest):
+    action = request.action.lower()
+    if action not in ("pause", "resume", "cancel"):
+        raise HTTPException(status_code=400, detail="Invalid download action.")
+
+    with jobs_condition:
+        job = jobs.get(job_id)
+        if not job:
+            raise HTTPException(status_code=404, detail="Download request not found or expired.")
+
+        if job["state"] in ("failed", "cancelled"):
+            return {"success": True, "status": job["state"]}
+
+        if action == "pause":
+            if job["state"] in ("queued", "processing"):
+                job["resume_event"].clear()
+                job["state"] = "paused"
+            # During phone transfer, the browser pauses its existing response stream.
+        elif action == "resume":
+            job["resume_event"].set()
+            if job["state"] == "paused":
+                job["state"] = "processing"
+        else:
+            job["cancel_event"].set()
+            job["resume_event"].set()
+            if job["state"] == "queued":
+                try:
+                    pending_jobs.remove(job_id)
+                except ValueError:
+                    pass
+                job["state"] = "cancelled"
+            elif job["state"] != "sending":
+                job["state"] = "cancelled"
+            job["updated_at"] = time.time()
+
+        job["updated_at"] = time.time()
+        jobs_condition.notify_all()
+        return {"success": True, "status": job["state"]}
 
 
 @app.get("/api/download/status/{job_id}")
@@ -415,6 +526,10 @@ def get_download_status(job_id: str):
                 "status": "failed",
                 "detail": job["error"] or "Download failed."
             }
+        if job["state"] == "cancelled":
+            return {"success": False, "status": "cancelled"}
+        if job["state"] == "paused":
+            return {"success": True, "status": "paused"}
         if job["state"] == "ready":
             return {"success": True, "status": "ready", "file_size": job["file_size"]}
 
