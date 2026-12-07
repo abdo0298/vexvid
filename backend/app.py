@@ -554,7 +554,7 @@ def get_download_file(job_id: str):
 
     def finish_file_delivery():
     import time
-    time.sleep(120) # ينتظر دقيقتين قبل الحذف
+    time.sleep(600) # ينتظر 10 دقائق قبل الحذف
     shutil.rmtree(temp_dir, ignore_errors=True)
     with jobs_condition:
         jobs.pop(job_id, None)
