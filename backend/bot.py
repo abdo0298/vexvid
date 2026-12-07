@@ -108,48 +108,43 @@ async def monitor_job(query, job_id, is_audio):
             status = status_data.get("status")
             
             if status == "ready":
-                size = status_data.get("file_size", 0)
-                size_mb = round(size / (1024*1024), 1)
-                link = f"{BACKEND_URL}/api/download/file/{job_id}"
-                
-                # إذا كان الملف أقل من 45 ميجا، نرسله كفيديو مباشر
-                if size_mb <= 45:
-                    await query.edit_message_text("✅ جاري إرسال الملف...")
-                    try:
-                        if is_audio:
-                            await query.message.reply_audio(audio=link, caption="🎵 تفضل ملف الصوت.")
-                        else:
-                            await query.message.reply_video(video=link, caption="🎬 تفضل الفيديو.")
-                        await query.message.delete()
-                    except Exception as e:
-                        logging.error(f"Telegram upload failed: {e}")
-                        # في حال فشل الإرسال (تلغرام يرفض الفيديو)، نرسل الرابط
-                        await query.edit_message_text(f"✅ **جاهز!**\n📦 الحجم: {size_mb}MB\n\nاضغط للتحميل:\n{link}", parse_mode="Markdown")
-                
-                # إذا كان أكبر من 45 ميجا، نرسل الرابط مباشرة بدون تحميله
-                else:
-                    await query.edit_message_text(
-                        f"✅ **جاهز!**\n\n"
-                        f"📦 الحجم: {size_mb}MB (أكبر من 50MB)\n"
-                        f"اضغط على الرابط للتحميل مباشرة:\n\n"
-                        f"{link}\n\n"
-                        f"⚠️ _الرابط يعمل لمرة واحدة فقط._",
-                        parse_mode="Markdown"
-                    )
-                return
-            elif status == "failed":
-                await query.edit_message_text("❌ فشل التحميل. جرب جودة أخرى.")
-                return
-        except Exception:
-            continue
-    await query.edit_message_text("⏱️ انتهت المهلة.")
+    size = status_data.get("file_size", 0)
+    size_mb = round(size / (1024*1024), 1)
+    link = f"{BACKEND_URL}/api/download/file/{job_id}"
+    
+    # نضع رابط التحميل في زر أنيق
+    keyboard = [[InlineKeyboardButton("⬇️ تحميل الفيديو", url=link)]]
 
-# خدعة Render
-def run_dummy_server():
-    class DummyHandler(BaseHTTPRequestHandler):
-        def do_GET(self):
-            self.send_response(200)
-            self.end_headers()
+    # إذا كان الحجم أقل من 45 ميجا، نحاول إرساله كفيديو مباشر
+    if size_mb <= 45:
+        await query.edit_message_text("✅ جاري إرسال الملف...")
+        try:
+            if is_audio:
+                await query.message.reply_audio(audio=link, caption="🎵 تفضل ملف الصوت.")
+            else:
+                await query.message.reply_video(video=link, caption="🎬 تفضل الفيديو.")
+            await query.message.delete()
+        except Exception as e:
+            logging.error(f"Telegram upload failed: {e}")
+            # إذا فشل تلغرام في استقبال الفيديو (بسبب صيغته أو حجمه)، نرسل زر التحميل
+            await query.edit_message_text(
+                f"✅ **جاهز!**\n📦 الحجم: {size_mb}MB\n\n"
+                f"لم يتمكن تلغرام من إرسال الفيديو مباشرة (قد يكون بصيغة غير مدعومة).\n"
+                f"اضغط على الزر للتحميل:",
+                reply_markup=InlineKeyboardMarkup(keyboard),
+                parse_mode="Markdown"
+            )
+    
+    # إذا كان أكبر من 45 ميجا، نرسل زر التحميل مباشرة
+    else:
+        await query.edit_message_text(
+            f"✅ **جاهز!**\n\n"
+            f"📦 الحجم: {size_mb}MB (أكبر من 50MB)\n"
+            f"اضغط على الزر أدناه للتحميل:",
+            reply_markup=InlineKeyboardMarkup(keyboard),
+            parse_mode="Markdown"
+        )
+    return
             self.wfile.write(b"Bot is running!")
     port = int(os.environ.get("PORT", 10000))
     HTTPServer(('0.0.0.0', port), DummyHandler).serve_forever()
