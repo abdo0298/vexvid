@@ -36,17 +36,28 @@ WELCOME_TEXT = (
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     try:
         # إرسال الصورة مع النص
-        await update.message.reply_photo(
+        msg = await update.message.reply_photo(
             photo=WELCOME_BANNER_URL,
             caption=WELCOME_TEXT,
             parse_mode="Markdown"
         )
+        # حفظ رقم الرسالة لكي نحذفها لاحقاً
+        context.user_data["welcome_msg_id"] = msg.message_id
     except Exception as e:
         # إذا فشل إرسال الصورة، نرسل النص فقط
         logging.error(f"Failed to send welcome photo: {e}")
-        await update.message.reply_text(WELCOME_TEXT, parse_mode="Markdown")
+        msg = await update.message.reply_text(WELCOME_TEXT, parse_mode="Markdown")
+        context.user_data["welcome_msg_id"] = msg.message_id
 
 async def handle_url(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    # حذف رسالة الترحيب إذا كانت موجودة
+    if "welcome_msg_id" in context.user_data:
+        try:
+            await context.bot.delete_message(chat_id=update.effective_chat.id, message_id=context.user_data["welcome_msg_id"])
+            del context.user_data["welcome_msg_id"] # مسح الرقم من الذاكرة بعد الحذف
+        except Exception:
+            pass
+
     url = update.message.text.strip()
     if not url.startswith("http"):
         await update.message.reply_text("❌ عذراً، هذا لا يبدو كرابط صحيح. أرسل رابط فيديو يبدأ بـ http.")
