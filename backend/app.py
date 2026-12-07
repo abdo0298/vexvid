@@ -46,7 +46,6 @@ STANDARD_QUALITIES = [2160, 1440, 1080, 720, 480, 360, 240]
 request_history = defaultdict(deque)
 rate_lock = Lock()
 
-# Two worker threads process jobs in FIFO order in one Render process.
 MAX_CONCURRENT_DOWNLOADS = 2
 JOB_TTL_SECONDS = 30 * 60
 jobs = {}
@@ -219,7 +218,6 @@ def build_format_selector(quality, standard_height, requested_source_height):
     if not target_height:
         return "bestvideo+bestaudio/best"
 
-    # Requested height or a lower height; then a combined format; finally best available.
     return (
         f"bestvideo[height<={target_height}]+bestaudio/"
         f"best[height<={target_height}]/best"
@@ -271,8 +269,14 @@ def perform_download(job_id, payload):
             "continuedl": True,
             "progress_hooks": [lambda status: yt_progress_hook(job_id, status)],
         }
+        
         if not audio_only:
             options["merge_output_format"] = "mp4"
+            # إعدادات إضافية لضمان قبول الفيديو في تلغرام
+            options["postprocessors"] = [{
+                'key': 'FFmpegVideoConvertor',
+                'preferedformat': 'mp4',
+            }]
 
         with yt_dlp.YoutubeDL(options) as ydl:
             wait_until_resumed(job_id)
@@ -489,7 +493,6 @@ def control_download(job_id: str, request: DownloadControlRequest):
             if job["state"] in ("queued", "processing"):
                 job["resume_event"].clear()
                 job["state"] = "paused"
-            # During phone transfer, the browser pauses its existing response stream.
         elif action == "resume":
             job["resume_event"].set()
             if job["state"] == "paused":
@@ -533,7 +536,6 @@ def get_download_status(job_id: str):
         if job["state"] == "ready":
             return {"success": True, "status": "ready", "file_size": job["file_size"]}
 
-        # Queue position is deliberately not exposed to the client.
         return {"success": True, "status": "processing"}
 
 
@@ -553,16 +555,15 @@ def get_download_file(job_id: str):
         job["updated_at"] = time.time()
 
     def finish_file_delivery():
-    import time
-    time.sleep(600) # ينتظر 10 دقائق قبل الحذف
-    shutil.rmtree(temp_dir, ignore_errors=True)
-    with jobs_condition:
-        jobs.pop(job_id, None)
-        jobs_condition.notify_all()
+        time.sleep(600) # ينتظر 10 دقائق قبل الحذف
+        shutil.rmtree(temp_dir, ignore_errors=True)
+        with jobs_condition:
+            jobs.pop(job_id, None)
+            jobs_condition.notify_all()
 
     return FileResponse(
         path=filepath,
         filename=filename,
         media_type="application/octet-stream",
         background=BackgroundTask(finish_file_delivery)
-    )
+)
