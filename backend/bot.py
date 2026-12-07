@@ -12,25 +12,11 @@ logging.basicConfig(format='%(asctime)s - %(name)s - %(levelname)s - %(message)s
 
 BOT_TOKEN = os.environ.get("BOT_TOKEN")
 BACKEND_URL = "https://vexvid.onrender.com"
-
-# رابط الصورة
 WELCOME_BANNER_URL = "https://i.ibb.co/bRMYZ5XT/file-0000000040888210bb1ab169edcf3abe.png"
 
-# --- القواميس (النصوص) ---
 TEXTS = {
     "ar": {
-        "welcome": (
-            "👋 **أهلاً بك في SaveFast!**\n\n"
-            "أنا بوتك السريع لتحميل الفيديوهات بدون علامة مائية من:\n"
-            "🎵 تيك توك | 📘 فيسبوك | 📸 إنستغرام | 🐦 تويتر | 📌 بينترست\n\n"
-            "**⚙️ ما الذي أستطيع فعله؟**\n"
-            "تحميل الفيديو بالجودة التي تريدها، أو تنزيل الصوت فقط (MP3).\n\n"
-            "⚠️ **ملاحظة هامة:**\n"
-            "الحد الأقصى لحجم الفيديو هو **200 ميجابايت**.\n"
-            "إذا كان الفيديو أكبر من 50 ميجابايت، سأرسل لك زر تحميل مباشر.\n\n"
-            "🚀 **أرسل لي رابط الفيديو الآن للبدء!**"
-        ),
-        "choose_lang": "اختر اللغة:",
+        "welcome": "👋 **أهلاً بك في SaveFast!**\n\nأنا بوتك السريع لتحميل الفيديوهات بدون علامة مائية من:\n🎵 تيك توك | 📘 فيسبوك | 📸 إنستغرام | 🐦 تويتر | 📌 بينترست\n\n**⚙️ ما الذي أستطيع فعله؟**\nتحميل الفيديو بالجودة التي تريدها، أو تنزيل الصوت فقط (MP3).\n\n⚠️ **ملاحظة هامة:**\nالحد الأقصى لحجم الفيديو هو **200 ميجابايت**.\nإذا كان الفيديو أكبر من 50 ميجابايت، سأرسل لك زر تحميل مباشر.\n\n🚀 **أرسل لي رابط الفيديو الآن للبدء!**",
         "analyzing": "🔍 جاري تحليل الفيديو...",
         "choose_quality": "اختر الجودة التي تريدها:",
         "processing": "⏳ جاري تجهيز الملف...",
@@ -44,22 +30,10 @@ TEXTS = {
         "video_btn": "🎬 فيديو {label} (~{size}MB)",
         "audio_btn": "🎵 صوت فقط (MP3)",
         "back_btn": "🔙 رجوع للجودات",
-        "dl_btn": "⬇️ تحميل الملف",
-        "start_btn": "🚀 بدء الاستخدام"
+        "dl_btn": "⬇️ تحميل الملف"
     },
     "en": {
-        "welcome": (
-            "👋 **Welcome to SaveFast!**\n\n"
-            "I am your fast bot to download videos without watermarks from:\n"
-            "🎵 TikTok | 📘 Facebook | 📸 Instagram | 🐦 Twitter | 📌 Pinterest\n\n"
-            "**⚙️ What can I do?**\n"
-            "Download videos in your preferred quality, or extract audio (MP3).\n\n"
-            "⚠️ **Important Note:**\n"
-            "Maximum video size is **200 MB**.\n"
-            "If the video is larger than 50 MB, I will send you a direct download button.\n\n"
-            "🚀 **Send me the video link now to start!**"
-        ),
-        "choose_lang": "Choose language:",
+        "welcome": "👋 **Welcome to SaveFast!**\n\nI am your fast bot to download videos without watermarks from:\n🎵 TikTok | 📘 Facebook | 📸 Instagram | 🐦 Twitter | 📌 Pinterest\n\n**⚙️ What can I do?**\nDownload videos in your preferred quality, or extract audio (MP3).\n\n⚠️ **Important Note:**\nMaximum video size is **200 MB**.\nIf the video is larger than 50 MB, I will send you a direct download button.\n\n🚀 **Send me the video link now to start!**",
         "analyzing": "🔍 Analyzing video...",
         "choose_quality": "Choose the quality you want:",
         "processing": "⏳ Preparing file...",
@@ -73,28 +47,27 @@ TEXTS = {
         "video_btn": "🎬 Video {label} (~{size}MB)",
         "audio_btn": "🎵 Audio only (MP3)",
         "back_btn": "🔙 Back to qualities",
-        "dl_btn": "⬇️ Download File",
-        "start_btn": "🚀 Start Using"
+        "dl_btn": "⬇️ Download File"
     }
 }
 
-def get_text(user_id, context, key, *args):
-    # تحديد اللغة الافتراضية (العربية)
+def get_text(context, key, *args):
     lang = context.user_data.get("lang", "ar")
     text = TEXTS[lang].get(key, TEXTS["ar"].get(key, ""))
     if args:
-        return text.format(*args)
+        try:
+            return text.format(*args)
+        except Exception:
+            return text
     return text
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    # إعداد أزرار اختيار اللغة
     keyboard = [
         [InlineKeyboardButton("🇬🇧 English", callback_data="lang_en")],
         [InlineKeyboardButton("🇸🇦 العربية", callback_data="lang_ar")]
     ]
     reply_markup = InlineKeyboardMarkup(keyboard)
     
-    # إرسال رسالة الترحيب الأولى مع طلب اختيار اللغة
     msg = await update.message.reply_photo(
         photo=WELCOME_BANNER_URL,
         caption="👋 Choose your language | اختر لغتك",
@@ -109,23 +82,18 @@ async def set_language(update: Update, context: ContextTypes.DEFAULT_TYPE):
     lang = query.data.split("_")[1]
     context.user_data["lang"] = lang
     
-    # حذف رسالة اختيار اللغة
     try:
         await query.message.delete()
     except Exception:
         pass
 
-    # إرسال رسالة الترحيب باللغة المختارة
-    welcome_text = TEXTS[lang]["welcome"]
-    
     await query.message.reply_photo(
         photo=WELCOME_BANNER_URL,
-        caption=welcome_text,
+        caption=TEXTS[lang]["welcome"],
         parse_mode="Markdown"
     )
 
 async def handle_url(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    # حذف رسالة الترحيب القديمة إذا كانت موجودة
     if "welcome_msg_id" in context.user_data:
         try:
             await context.bot.delete_message(chat_id=update.effective_chat.id, message_id=context.user_data["welcome_msg_id"])
@@ -135,24 +103,24 @@ async def handle_url(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     url = update.message.text.strip()
     if not url.startswith("http"):
-        await update.message.reply_text(get_text(update.effective_user.id, context, "error_url"))
+        await update.message.reply_text(get_text(context, "error_url"))
         return
 
-    msg = await update.message.reply_text(get_text(update.effective_user.id, context, "analyzing"))
+    msg = await update.message.reply_text(get_text(context, "analyzing"))
     
     try:
         async with httpx.AsyncClient(timeout=40) as client:
             response = await client.post(f"{BACKEND_URL}/api/analyze", json={"url": url})
         
         if response.status_code != 200:
-            await msg.edit_text(get_text(update.effective_user.id, context, "error_generic"))
+            await msg.edit_text(get_text(context, "error_generic"))
             return
         
         data = response.json()
         
         original_size = data.get("filesize") or data.get("filesize_approx") or 0
         if original_size > 200 * 1024 * 1024:
-            await msg.edit_text(get_text(update.effective_user.id, context, "error_size"))
+            await msg.edit_text(get_text(context, "error_size"))
             return
 
         context.user_data["url"] = url
@@ -160,21 +128,22 @@ async def handle_url(update: Update, context: ContextTypes.DEFAULT_TYPE):
         keyboard = []
         for q in data.get("available_qualities", []):
             size_mb = round(q['size_bytes'] / (1024*1024), 1) if q.get('size_bytes') else "?"
-            btn_text = get_text(update.effective_user.id, context, "video_btn", q['label'], size_mb)
+            # تمرير المتغيرات بشكل صحيح
+            btn_text = get_text(context, "video_btn", q['label'], size_mb)
             callback_data = f"dl_v_{q['value']}_{q['source_height']}"
             keyboard.append([InlineKeyboardButton(btn_text, callback_data=callback_data)])
         
-        keyboard.append([InlineKeyboardButton(get_text(update.effective_user.id, context, "audio_btn"), callback_data="dl_a_0_0")])
+        keyboard.append([InlineKeyboardButton(get_text(context, "audio_btn"), callback_data="dl_a_0_0")])
         
         title = data.get("title", "الفيديو")[:50]
         await msg.edit_text(
-            f"📹 **{title}**\n\n{get_text(update.effective_user.id, context, 'choose_quality')}",
+            f"📹 **{title}**\n\n{get_text(context, 'choose_quality')}",
             reply_markup=InlineKeyboardMarkup(keyboard),
             parse_mode="Markdown"
         )
     except Exception as e:
         logging.error(f"Error: {e}")
-        await msg.edit_text(get_text(update.effective_user.id, context, "error_generic"))
+        await msg.edit_text(get_text(context, "error_generic"))
 
 async def handle_quality(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
@@ -183,9 +152,9 @@ async def handle_quality(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if query.data == "back":
         url = context.user_data.get("url")
         if not url:
-            await query.edit_message_text(get_text(update.effective_user.id, context, "error_generic"))
+            await query.edit_message_text(get_text(context, "error_generic"))
             return
-        msg = await query.edit_message_text(get_text(update.effective_user.id, context, "analyzing"))
+        msg = await query.edit_message_text(get_text(context, "analyzing"))
         await handle_url(Update(update_id=update.update_id, message=msg), context)
         return
 
@@ -196,10 +165,10 @@ async def handle_quality(update: Update, context: ContextTypes.DEFAULT_TYPE):
     
     url = context.user_data.get("url")
     if not url:
-        await query.edit_message_text(get_text(update.effective_user.id, context, "error_generic"))
+        await query.edit_message_text(get_text(context, "error_generic"))
         return
     
-    await query.edit_message_text(get_text(update.effective_user.id, context, "processing"))
+    await query.edit_message_text(get_text(context, "processing"))
     
     payload = {
         "url": url,
@@ -213,15 +182,15 @@ async def handle_quality(update: Update, context: ContextTypes.DEFAULT_TYPE):
             resp = await client.post(f"{BACKEND_URL}/api/download", json=payload)
         
         if resp.status_code != 200:
-            await query.edit_message_text(get_text(update.effective_user.id, context, "error_generic"))
+            await query.edit_message_text(get_text(context, "error_generic"))
             return
         
         job_id = resp.json()["job_id"]
-        await monitor_job(query, job_id, is_audio, update.effective_user.id, context)
+        await monitor_job(query, job_id, is_audio, context)
     except Exception as e:
-        await query.edit_message_text(get_text(update.effective_user.id, context, "error_generic"))
+        await query.edit_message_text(get_text(context, "error_generic"))
 
-async def monitor_job(query, job_id, is_audio, user_id, context):
+async def monitor_job(query, job_id, is_audio, context):
     for _ in range(60):
         await asyncio.sleep(5)
         try:
@@ -237,12 +206,12 @@ async def monitor_job(query, job_id, is_audio, user_id, context):
                 link = f"{BACKEND_URL}/api/download/file/{job_id}"
                 
                 keyboard = [
-                    [InlineKeyboardButton(get_text(user_id, context, "dl_btn"), url=link)],
-                    [InlineKeyboardButton(get_text(user_id, context, "back_btn"), callback_data="back")]
+                    [InlineKeyboardButton(get_text(context, "dl_btn"), url=link)],
+                    [InlineKeyboardButton(get_text(context, "back_btn"), callback_data="back")]
                 ]
 
                 if size_mb <= 49:
-                    await query.edit_message_text(get_text(user_id, context, "sending"))
+                    await query.edit_message_text(get_text(context, "sending"))
                     try:
                         async with httpx.AsyncClient() as client:
                             file_resp = await client.get(link, follow_redirects=True)
@@ -252,35 +221,35 @@ async def monitor_job(query, job_id, is_audio, user_id, context):
                                 await query.message.reply_audio(
                                     audio=io.BytesIO(file_bytes),
                                     filename="audio.mp3",
-                                    caption=get_text(user_id, context, "here_is_audio")
+                                    caption=get_text(context, "here_is_audio")
                                 )
                             else:
                                 await query.message.reply_document(
                                     document=io.BytesIO(file_bytes), 
                                     filename="video.mp4",
-                                    caption=get_text(user_id, context, "here_is_video")
+                                    caption=get_text(context, "here_is_video")
                                 )
                         await query.message.delete()
                     except Exception as e:
                         logging.error(f"Telegram upload failed: {e}")
                         await query.edit_message_text(
-                            get_text(user_id, context, "ready", size_mb),
+                            get_text(context, "ready", size_mb),
                             reply_markup=InlineKeyboardMarkup(keyboard),
                             parse_mode="Markdown"
                         )
                 else:
                     await query.edit_message_text(
-                        get_text(user_id, context, "ready", size_mb),
+                        get_text(context, "ready", size_mb),
                         reply_markup=InlineKeyboardMarkup(keyboard),
                         parse_mode="Markdown"
                     )
                 return
             elif status == "failed":
-                await query.edit_message_text(get_text(user_id, context, "error_generic"))
+                await query.edit_message_text(get_text(context, "error_generic"))
                 return
         except Exception:
             continue
-    await query.edit_message_text(get_text(user_id, context, "error_generic"))
+    await query.edit_message_text(get_text(context, "error_generic"))
 
 def run_dummy_server():
     class DummyHandler(BaseHTTPRequestHandler):
