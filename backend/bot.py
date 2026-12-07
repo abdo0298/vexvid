@@ -12,7 +12,7 @@ logging.basicConfig(format='%(asctime)s - %(name)s - %(levelname)s - %(message)s
 # التوكن سيُقرأ من Render (Environment Variables)
 BOT_TOKEN = os.environ.get("BOT_TOKEN")
 
-# ⚠️ ضع هنا رابط الـ API الخاص بك من Render (ليس vexvid.pages.dev)
+# رابط الـ API الخاص بك
 BACKEND_URL = "https://vexvid.onrender.com"
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -112,6 +112,7 @@ async def monitor_job(query, job_id, is_audio):
                 size_mb = round(size / (1024*1024), 1)
                 link = f"{BACKEND_URL}/api/download/file/{job_id}"
                 
+                # إذا كان الملف أقل من 45 ميجا، نرسله كفيديو مباشر
                 if size_mb <= 45:
                     await query.edit_message_text("✅ جاري إرسال الملف...")
                     try:
@@ -120,16 +121,24 @@ async def monitor_job(query, job_id, is_audio):
                         else:
                             await query.message.reply_video(video=link, caption="🎬 تفضل الفيديو.")
                         await query.message.delete()
-                    except Exception:
-                        await query.edit_message_text(f"✅ **جاهز!**\n{link}", parse_mode="Markdown")
+                    except Exception as e:
+                        logging.error(f"Telegram upload failed: {e}")
+                        # في حال فشل الإرسال (تلغرام يرفض الفيديو)، نرسل الرابط
+                        await query.edit_message_text(f"✅ **جاهز!**\n📦 الحجم: {size_mb}MB\n\nاضغط للتحميل:\n{link}", parse_mode="Markdown")
+                
+                # إذا كان أكبر من 45 ميجا، نرسل الرابط مباشرة بدون تحميله
                 else:
                     await query.edit_message_text(
-                        f"✅ **جاهز!**\n📦 الحجم: {size_mb}MB\n\nاضغط للتحميل:\n{link}",
+                        f"✅ **جاهز!**\n\n"
+                        f"📦 الحجم: {size_mb}MB (أكبر من 50MB)\n"
+                        f"اضغط على الرابط للتحميل مباشرة:\n\n"
+                        f"{link}\n\n"
+                        f"⚠️ _الرابط يعمل لمرة واحدة فقط._",
                         parse_mode="Markdown"
                     )
                 return
             elif status == "failed":
-                await query.edit_message_text("❌ فشل التحميل.")
+                await query.edit_message_text("❌ فشل التحميل. جرب جودة أخرى.")
                 return
         except Exception:
             continue
