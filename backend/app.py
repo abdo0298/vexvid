@@ -553,10 +553,12 @@ def get_download_file(job_id: str):
         job["updated_at"] = time.time()
 
     def finish_file_delivery():
-        shutil.rmtree(temp_dir, ignore_errors=True)
-        with jobs_condition:
-            jobs.pop(job_id, None)
-            jobs_condition.notify_all()
+    import time
+    time.sleep(120) # ينتظر دقيقتين قبل الحذف
+    shutil.rmtree(temp_dir, ignore_errors=True)
+    with jobs_condition:
+        jobs.pop(job_id, None)
+        jobs_condition.notify_all()
 
     return FileResponse(
         path=filepath,
