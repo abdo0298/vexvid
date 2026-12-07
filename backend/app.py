@@ -57,7 +57,7 @@ workers_started = False
 
 
 def check_rate_limit(ip, action):
-    limits = {"analyze": (20, 60), "download": (3, 60)}
+    limits = {"analyze": (100, 60), "download": (30, 60)}
     maximum, period = limits[action]
     now = time.time()
 
