@@ -147,7 +147,14 @@ def get_video_info(url):
         "no_warnings": True,
         "skip_download": True,
         "noplaylist": True,
-        "socket_timeout": 20
+        "socket_timeout": 20,
+        # إعدادات خداع يوتيوب (محاكاة متصفح حقيقي)
+        "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        "extractor_args": {
+            "youtube": {
+                "player_client": ["android", "web"]
+            }
+        }
     }
     with yt_dlp.YoutubeDL(options) as ydl:
         return ydl.extract_info(url, download=False)
