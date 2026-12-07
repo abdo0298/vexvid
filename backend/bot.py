@@ -36,7 +36,7 @@ async def handle_url(update: Update, context: ContextTypes.DEFAULT_TYPE):
             response = await client.post(f"{BACKEND_URL}/api/analyze", json={"url": url})
         
         if response.status_code != 200:
-            await msg.edit_text("❌ الرابط غير مدعوم أو حدث خطأ.")
+            await msg.edit_text(f"❌ خطأ {response.status_code}:\n{response.text}")
             return
         
         data = response.json()
