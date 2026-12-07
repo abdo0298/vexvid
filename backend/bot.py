@@ -2,6 +2,7 @@ import os
 import asyncio
 import logging
 import threading
+import io
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import Application, CommandHandler, MessageHandler, CallbackQueryHandler, filters, ContextTypes
@@ -112,21 +113,26 @@ async def monitor_job(query, job_id, is_audio):
                 size_mb = round(size / (1024*1024), 1)
                 link = f"{BACKEND_URL}/api/download/file/{job_id}"
                 
-                # نضع رابط التحميل في زر أنيق
+                # نضع رابط التحميل كخطة بديلة
                 keyboard = [[InlineKeyboardButton("⬇️ تحميل الفيديو", url=link)]]
 
-                # إذا كان الحجم أقل من 45 ميجا، نحاول إرساله كفيديو مباشر
-                if size_mb <= 45:
-                    await query.edit_message_text("✅ جاري إرسال الملف...")
+                # إذا كان الحجم أقل من 49 ميجا، البوت يحمل الفيديو ويرسله كملف (Document)
+                if size_mb <= 49:
+                    await query.edit_message_text("✅ جاري تحميل الفيديو وإرساله...")
                     try:
-                        if is_audio:
-                            await query.message.reply_audio(audio=link, caption="🎵 تفضل ملف الصوت.")
-                        else:
-                            await query.message.reply_video(video=link, caption="🎬 تفضل الفيديو.")
+                        async with httpx.AsyncClient() as client:
+                            file_resp = await client.get(link, follow_redirects=True)
+                            file_bytes = file_resp.content
+                            
+                            # إرسال الملف كـ Document لضمان القبول
+                            await query.message.reply_document(
+                                document=io.BytesIO(file_bytes), 
+                                filename="video.mp4",
+                                caption="🎬 تفضل الفيديو الخاص بك."
+                            )
                         await query.message.delete()
                     except Exception as e:
                         logging.error(f"Telegram upload failed: {e}")
-                        # إذا فشل تلغرام في استقبال الفيديو، نرسل زر التحميل
                         await query.edit_message_text(
                             f"✅ **جاهز!**\n📦 الحجم: {size_mb}MB\n\n"
                             f"لم يتمكن تلغرام من إرسال الفيديو مباشرة.\n"
@@ -135,7 +141,7 @@ async def monitor_job(query, job_id, is_audio):
                             parse_mode="Markdown"
                         )
                 
-                # إذا كان أكبر من 45 ميجا، نرسل زر التحميل مباشرة
+                # إذا كان أكبر من 49 ميجا، نرسل زر التحميل مباشرة
                 else:
                     await query.edit_message_text(
                         f"✅ **جاهز!**\n\n"
