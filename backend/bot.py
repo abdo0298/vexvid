@@ -23,11 +23,11 @@ TEXTS = {
         "sending": "✅ جاري إرسال الملف...",
         "here_is_video": "🎬 تفضل الفيديو الخاص بك.",
         "here_is_audio": "🎵 تفضل ملف الصوت الخاص بك.",
-        "ready": "✅ **جاهز!**\n📦 الحجم: {}MB\n\nاضغط للتحميل:",
+        "ready": "✅ **جاهز!**\n📦 الحجم: {} ميجا\n\nاضغط للتحميل:",
         "error_url": "❌ عذراً، أرسل رابط فيديو صحيح يبدأ بـ http.",
         "error_size": "❌ عذراً، حجم الفيديو يتجاوز 200 ميجابايت.",
         "error_generic": "❌ حدث خطأ. تأكد من الرابط أو حاول لاحقاً.",
-        "video_btn": "🎬 فيديو {label} (~{size}MB)",
+        "video_btn": "🎬 فيديو {} (~{}MB)", # تم إصلاح القوسين
         "audio_btn": "🎵 صوت فقط (MP3)",
         "back_btn": "🔙 رجوع للجودات",
         "dl_btn": "⬇️ تحميل الملف"
@@ -44,34 +44,40 @@ TEXTS = {
         "error_url": "❌ Sorry, please send a valid video link starting with http.",
         "error_size": "❌ Sorry, the video exceeds 200 MB.",
         "error_generic": "❌ An error occurred. Check the link or try again later.",
-        "video_btn": "🎬 Video {label} (~{size}MB)",
+        "video_btn": "🎬 Video {} (~{}MB)",
         "audio_btn": "🎵 Audio only (MP3)",
         "back_btn": "🔙 Back to qualities",
         "dl_btn": "⬇️ Download File"
     }
 }
 
+# دالة لجلب النص حسب لغة المستخدم
 def get_text(context, key, *args):
     lang = context.user_data.get("lang", "ar")
     text = TEXTS[lang].get(key, TEXTS["ar"].get(key, ""))
     if args:
-        try:
-            return text.format(*args)
-        except Exception:
-            return text
+        return text.format(*args)
     return text
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    # إذا كان المستخدم قد اختار لغة سابقاً، نرسل له الترحيب مباشرة
+    if "lang" in context.user_data:
+        await update.message.reply_photo(
+            photo=WELCOME_BANNER_URL,
+            caption=get_text(context, "welcome"),
+            parse_mode="Markdown"
+        )
+        return
+
+    # إذا كان مستخدماً جديداً، نطلب منه اختيار اللغة
     keyboard = [
         [InlineKeyboardButton("🇬🇧 English", callback_data="lang_en")],
         [InlineKeyboardButton("🇸🇦 العربية", callback_data="lang_ar")]
     ]
-    reply_markup = InlineKeyboardMarkup(keyboard)
-    
     msg = await update.message.reply_photo(
         photo=WELCOME_BANNER_URL,
         caption="👋 Choose your language | اختر لغتك",
-        reply_markup=reply_markup
+        reply_markup=InlineKeyboardMarkup(keyboard)
     )
     context.user_data["welcome_msg_id"] = msg.message_id
 
@@ -80,7 +86,7 @@ async def set_language(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await query.answer()
     
     lang = query.data.split("_")[1]
-    context.user_data["lang"] = lang
+    context.user_data["lang"] = lang # حفظ اللغة في الذاكرة بشكل دائم
     
     try:
         await query.message.delete()
@@ -128,8 +134,8 @@ async def handle_url(update: Update, context: ContextTypes.DEFAULT_TYPE):
         keyboard = []
         for q in data.get("available_qualities", []):
             size_mb = round(q['size_bytes'] / (1024*1024), 1) if q.get('size_bytes') else "?"
-            # تمرير المتغيرات بشكل صحيح
-            btn_text = get_text(context, "video_btn", q['label'], size_mb)
+            # تمرير المتغيرات بشكل صحيح (label, size)
+            btn_text = get_text(context, "video_btn", q['label'], size_mb) 
             callback_data = f"dl_v_{q['value']}_{q['source_height']}"
             keyboard.append([InlineKeyboardButton(btn_text, callback_data=callback_data)])
         
@@ -149,6 +155,10 @@ async def handle_quality(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
     
+    # نحتفظ باللغة الحالية
+    if "lang" not in context.user_data:
+        context.user_data["lang"] = "ar"
+
     if query.data == "back":
         url = context.user_data.get("url")
         if not url:
