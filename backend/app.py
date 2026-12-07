@@ -38,7 +38,10 @@ PLATFORMS = {
     "x.com": "X",
     "twitter.com": "X",
     "pinterest.com": "Pinterest",
-    "pin.it": "Pinterest"
+    "pin.it": "Pinterest",
+    "youtube.com": "YouTube",  # <--- أضف هذا
+    "youtu.be": "YouTube",     # <--- أضف هذا
+    "m.youtube.com": "YouTube" # <--- أضف هذا
 }
 
 MAX_FILE_SIZE = 200 * 1024 * 1024
