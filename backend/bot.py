@@ -13,7 +13,7 @@ logging.basicConfig(format='%(asctime)s - %(name)s - %(levelname)s - %(message)s
 BOT_TOKEN = os.environ.get("BOT_TOKEN")
 
 # ⚠️ ضع هنا رابط الـ API الخاص بك من Render (ليس vexvid.pages.dev)
-BACKEND_URL = "https://vexvid-api.onrender.com" 
+BACKEND_URL = "https://vexvid.onrender.com"
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
