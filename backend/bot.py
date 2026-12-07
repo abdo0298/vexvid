@@ -56,16 +56,16 @@ def get_text(context, key, *args):
         return text.format(*args)
     return text
 
-# دالة لإنشاء زر تغيير اللغة
+# دالة لإنشاء زر تغيير اللغة (نستخدمها فقط عند إرسال الفيديو)
 def get_lang_btn(context):
     return InlineKeyboardMarkup([[InlineKeyboardButton(get_text(context, "change_lang_btn"), callback_data="change_lang")]])
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if "lang" in context.user_data:
+        # رسالة الترحيب بدون أي أزرار
         await update.message.reply_photo(
             photo=WELCOME_BANNER_URL,
             caption=get_text(context, "welcome"),
-            reply_markup=get_lang_btn(context),
             parse_mode="Markdown"
         )
         return
@@ -110,10 +110,10 @@ async def set_language(update: Update, context: ContextTypes.DEFAULT_TYPE):
     except Exception:
         pass
 
+    # رسالة الترحيب بعد اختيار اللغة (بدون أزرار)
     await query.message.reply_photo(
         photo=WELCOME_BANNER_URL,
         caption=TEXTS[lang]["welcome"],
-        reply_markup=get_lang_btn(context),
         parse_mode="Markdown"
     )
 
@@ -127,36 +127,24 @@ async def handle_url(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     url = update.message.text.strip()
     if not url.startswith("http"):
-        await update.message.reply_text(
-            get_text(context, "error_url"),
-            reply_markup=get_lang_btn(context)
-        )
+        await update.message.reply_text(get_text(context, "error_url"))
         return
 
-    msg = await update.message.reply_text(
-        get_text(context, "analyzing"),
-        reply_markup=get_lang_btn(context)
-    )
+    msg = await update.message.reply_text(get_text(context, "analyzing"))
     
     try:
         async with httpx.AsyncClient(timeout=40) as client:
             response = await client.post(f"{BACKEND_URL}/api/analyze", json={"url": url})
         
         if response.status_code != 200:
-            await msg.edit_text(
-                get_text(context, "error_generic"),
-                reply_markup=get_lang_btn(context)
-            )
+            await msg.edit_text(get_text(context, "error_generic"))
             return
         
         data = response.json()
         
         original_size = data.get("filesize") or data.get("filesize_approx") or 0
         if original_size > 200 * 1024 * 1024:
-            await msg.edit_text(
-                get_text(context, "error_size"),
-                reply_markup=get_lang_btn(context)
-            )
+            await msg.edit_text(get_text(context, "error_size"))
             return
 
         context.user_data["url"] = url
@@ -169,7 +157,6 @@ async def handle_url(update: Update, context: ContextTypes.DEFAULT_TYPE):
             keyboard.append([InlineKeyboardButton(btn_text, callback_data=callback_data)])
         
         keyboard.append([InlineKeyboardButton(get_text(context, "audio_btn"), callback_data="dl_a_0_0")])
-        keyboard.append([InlineKeyboardButton(get_text(context, "change_lang_btn"), callback_data="change_lang")]) # زر تغيير اللغة هنا أيضاً
         
         title = data.get("title", "الفيديو")[:50]
         await msg.edit_text(
@@ -179,10 +166,7 @@ async def handle_url(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
     except Exception as e:
         logging.error(f"Error: {e}")
-        await msg.edit_text(
-            get_text(context, "error_generic"),
-            reply_markup=get_lang_btn(context)
-        )
+        await msg.edit_text(get_text(context, "error_generic"))
 
 async def handle_quality(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
@@ -198,16 +182,10 @@ async def handle_quality(update: Update, context: ContextTypes.DEFAULT_TYPE):
     
     url = context.user_data.get("url")
     if not url:
-        await query.edit_message_text(
-            get_text(context, "error_generic"),
-            reply_markup=get_lang_btn(context)
-        )
+        await query.edit_message_text(get_text(context, "error_generic"))
         return
     
-    await query.edit_message_text(
-        get_text(context, "processing"),
-        reply_markup=get_lang_btn(context)
-    )
+    await query.edit_message_text(get_text(context, "processing"))
     
     payload = {
         "url": url,
@@ -221,19 +199,13 @@ async def handle_quality(update: Update, context: ContextTypes.DEFAULT_TYPE):
             resp = await client.post(f"{BACKEND_URL}/api/download", json=payload)
         
         if resp.status_code != 200:
-            await query.edit_message_text(
-                get_text(context, "error_generic"),
-                reply_markup=get_lang_btn(context)
-            )
+            await query.edit_message_text(get_text(context, "error_generic"))
             return
         
         job_id = resp.json()["job_id"]
         await monitor_job(query, job_id, is_audio, context)
     except Exception as e:
-        await query.edit_message_text(
-            get_text(context, "error_generic"),
-            reply_markup=get_lang_btn(context)
-        )
+        await query.edit_message_text(get_text(context, "error_generic"))
 
 async def monitor_job(query, job_id, is_audio, context):
     for _ in range(60):
@@ -251,32 +223,32 @@ async def monitor_job(query, job_id, is_audio, context):
                 link = f"{BACKEND_URL}/api/download/file/{job_id}"
 
                 if size_mb <= 49:
-                    await query.edit_message_text(
-                        get_text(context, "sending"),
-                        reply_markup=get_lang_btn(context)
-                    )
+                    await query.edit_message_text(get_text(context, "sending"))
                     try:
                         async with httpx.AsyncClient() as client:
                             file_resp = await client.get(link, follow_redirects=True)
                             file_bytes = file_resp.content
                             
                             if is_audio:
+                                # إرسال الصوت مع زر تغيير اللغة فقط
                                 await query.message.reply_audio(
                                     audio=io.BytesIO(file_bytes),
                                     filename="audio.mp3",
                                     caption=get_text(context, "here_is_audio"),
-                                    reply_markup=get_lang_btn(context) # زر اللغة مع الصوت
+                                    reply_markup=get_lang_btn(context)
                                 )
                             else:
+                                # إرسال الفيديو مع زر تغيير اللغة فقط
                                 await query.message.reply_document(
                                     document=io.BytesIO(file_bytes), 
                                     filename="video.mp4",
                                     caption=get_text(context, "here_is_video"),
-                                    reply_markup=get_lang_btn(context) # زر اللغة مع الفيديو
+                                    reply_markup=get_lang_btn(context)
                                 )
                         await query.message.delete()
                     except Exception as e:
                         logging.error(f"Telegram upload failed: {e}")
+                        # في حال فشل الإرسال، نرسل الرابط النصي مع زر تغيير اللغة
                         await query.edit_message_text(
                             get_text(context, "ready", size_mb, link),
                             parse_mode="Markdown",
@@ -284,25 +256,20 @@ async def monitor_job(query, job_id, is_audio, context):
                             disable_web_page_preview=True
                         )
                 else:
+                    # إرسال الرابط النصي مع زر تغيير اللغة فقط
                     await query.edit_message_text(
                         get_text(context, "ready", size_mb, link),
                         parse_mode="Markdown",
-                        reply_markup=get_lang_btn(context), # زر اللغة مع الرابط
+                        reply_markup=get_lang_btn(context),
                         disable_web_page_preview=True
                     )
                 return
             elif status == "failed":
-                await query.edit_message_text(
-                    get_text(context, "error_generic"),
-                    reply_markup=get_lang_btn(context)
-                )
+                await query.edit_message_text(get_text(context, "error_generic"))
                 return
         except Exception:
             continue
-    await query.edit_message_text(
-        get_text(context, "error_generic"),
-        reply_markup=get_lang_btn(context)
-    )
+    await query.edit_message_text(get_text(context, "error_generic"))
 
 def run_dummy_server():
     class DummyHandler(BaseHTTPRequestHandler):
