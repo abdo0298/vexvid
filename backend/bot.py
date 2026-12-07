@@ -27,10 +27,11 @@ TEXTS = {
         "error_url": "❌ عذراً، أرسل رابط فيديو صحيح يبدأ بـ http.",
         "error_size": "❌ عذراً، حجم الفيديو يتجاوز 200 ميجابايت.",
         "error_generic": "❌ حدث خطأ. تأكد من الرابط أو حاول لاحقاً.",
-        "video_btn": "🎬 فيديو {} (~{}MB)", # تم إصلاح القوسين
+        "video_btn": "🎬 فيديو {} (~{}MB)",
         "audio_btn": "🎵 صوت فقط (MP3)",
         "back_btn": "🔙 رجوع للجودات",
-        "dl_btn": "⬇️ تحميل الملف"
+        "dl_btn": "⬇️ تحميل الملف",
+        "change_lang_btn": "🌐 تغيير اللغة / Change Language"
     },
     "en": {
         "welcome": "👋 **Welcome to SaveFast!**\n\nI am your fast bot to download videos without watermarks from:\n🎵 TikTok | 📘 Facebook | 📸 Instagram | 🐦 Twitter | 📌 Pinterest\n\n**⚙️ What can I do?**\nDownload videos in your preferred quality, or extract audio (MP3).\n\n⚠️ **Important Note:**\nMaximum video size is **200 MB**.\nIf the video is larger than 50 MB, I will send you a direct download button.\n\n🚀 **Send me the video link now to start!**",
@@ -47,11 +48,11 @@ TEXTS = {
         "video_btn": "🎬 Video {} (~{}MB)",
         "audio_btn": "🎵 Audio only (MP3)",
         "back_btn": "🔙 Back to qualities",
-        "dl_btn": "⬇️ Download File"
+        "dl_btn": "⬇️ Download File",
+        "change_lang_btn": "🌐 Change Language / تغيير اللغة"
     }
 }
 
-# دالة لجلب النص حسب لغة المستخدم
 def get_text(context, key, *args):
     lang = context.user_data.get("lang", "ar")
     text = TEXTS[lang].get(key, TEXTS["ar"].get(key, ""))
@@ -60,16 +61,18 @@ def get_text(context, key, *args):
     return text
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    # إذا كان المستخدم قد اختار لغة سابقاً، نرسل له الترحيب مباشرة
     if "lang" in context.user_data:
+        keyboard = [
+            [InlineKeyboardButton(get_text(context, "change_lang_btn"), callback_data="change_lang")]
+        ]
         await update.message.reply_photo(
             photo=WELCOME_BANNER_URL,
             caption=get_text(context, "welcome"),
+            reply_markup=InlineKeyboardMarkup(keyboard),
             parse_mode="Markdown"
         )
         return
 
-    # إذا كان مستخدماً جديداً، نطلب منه اختيار اللغة
     keyboard = [
         [InlineKeyboardButton("🇬🇧 English", callback_data="lang_en")],
         [InlineKeyboardButton("🇸🇦 العربية", callback_data="lang_ar")]
@@ -85,17 +88,38 @@ async def set_language(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
     
+    if query.data == "change_lang":
+        try:
+            await query.message.delete()
+        except Exception:
+            pass
+        keyboard = [
+            [InlineKeyboardButton("🇬🇧 English", callback_data="lang_en")],
+            [InlineKeyboardButton("🇸🇦 العربية", callback_data="lang_ar")]
+        ]
+        msg = await query.message.reply_photo(
+            photo=WELCOME_BANNER_URL,
+            caption="👋 Choose your language | اختر لغتك",
+            reply_markup=InlineKeyboardMarkup(keyboard)
+        )
+        context.user_data["welcome_msg_id"] = msg.message_id
+        return
+
     lang = query.data.split("_")[1]
-    context.user_data["lang"] = lang # حفظ اللغة في الذاكرة بشكل دائم
+    context.user_data["lang"] = lang
     
     try:
         await query.message.delete()
     except Exception:
         pass
 
+    keyboard = [
+        [InlineKeyboardButton(get_text(context, "change_lang_btn"), callback_data="change_lang")]
+    ]
     await query.message.reply_photo(
         photo=WELCOME_BANNER_URL,
         caption=TEXTS[lang]["welcome"],
+        reply_markup=InlineKeyboardMarkup(keyboard),
         parse_mode="Markdown"
     )
 
@@ -134,8 +158,7 @@ async def handle_url(update: Update, context: ContextTypes.DEFAULT_TYPE):
         keyboard = []
         for q in data.get("available_qualities", []):
             size_mb = round(q['size_bytes'] / (1024*1024), 1) if q.get('size_bytes') else "?"
-            # تمرير المتغيرات بشكل صحيح (label, size)
-            btn_text = get_text(context, "video_btn", q['label'], size_mb) 
+            btn_text = get_text(context, "video_btn", q['label'], size_mb)
             callback_data = f"dl_v_{q['value']}_{q['source_height']}"
             keyboard.append([InlineKeyboardButton(btn_text, callback_data=callback_data)])
         
@@ -155,7 +178,6 @@ async def handle_quality(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
     
-    # نحتفظ باللغة الحالية
     if "lang" not in context.user_data:
         context.user_data["lang"] = "ar"
 
@@ -215,7 +237,9 @@ async def monitor_job(query, job_id, is_audio, context):
                 size_mb = round(size / (1024*1024), 1)
                 link = f"{BACKEND_URL}/api/download/file/{job_id}"
                 
+                # الأزرار التي ستظهر مع الفيديو
                 keyboard = [
+                    [InlineKeyboardButton(get_text(context, "change_lang_btn"), callback_data="change_lang")],
                     [InlineKeyboardButton(get_text(context, "dl_btn"), url=link)],
                     [InlineKeyboardButton(get_text(context, "back_btn"), callback_data="back")]
                 ]
@@ -231,13 +255,15 @@ async def monitor_job(query, job_id, is_audio, context):
                                 await query.message.reply_audio(
                                     audio=io.BytesIO(file_bytes),
                                     filename="audio.mp3",
-                                    caption=get_text(context, "here_is_audio")
+                                    caption=get_text(context, "here_is_audio"),
+                                    reply_markup=InlineKeyboardMarkup(keyboard) # إضافة الأزرار هنا
                                 )
                             else:
                                 await query.message.reply_document(
                                     document=io.BytesIO(file_bytes), 
                                     filename="video.mp4",
-                                    caption=get_text(context, "here_is_video")
+                                    caption=get_text(context, "here_is_video"),
+                                    reply_markup=InlineKeyboardMarkup(keyboard) # إضافة الأزرار هنا
                                 )
                         await query.message.delete()
                     except Exception as e:
@@ -277,7 +303,7 @@ def main():
     application = Application.builder().token(BOT_TOKEN).build()
     application.add_handler(CommandHandler("start", start))
     application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_url))
-    application.add_handler(CallbackQueryHandler(set_language, pattern="^lang_"))
+    application.add_handler(CallbackQueryHandler(set_language, pattern="^lang_|^change_lang$"))
     application.add_handler(CallbackQueryHandler(handle_quality))
     
     threading.Thread(target=run_dummy_server, daemon=True).start()
