@@ -113,29 +113,37 @@ async def monitor_job(query, job_id, is_audio):
                 size_mb = round(size / (1024*1024), 1)
                 link = f"{BACKEND_URL}/api/download/file/{job_id}"
                 
-                # نضع رابط التحميل كخطة بديلة
-                keyboard = [[InlineKeyboardButton("⬇️ تحميل الفيديو", url=link)]]
+                # زر التحميل كخطة بديلة
+                keyboard = [[InlineKeyboardButton("⬇️ تحميل الملف", url=link)]]
 
-                # إذا كان الحجم أقل من 49 ميجا، البوت يحمل الفيديو ويرسله كملف (Document)
+                # إذا كان الحجم أقل من 49 ميجا، نحمل الملف ونرسله
                 if size_mb <= 49:
-                    await query.edit_message_text("✅ جاري تحميل الفيديو وإرساله...")
+                    await query.edit_message_text("✅ جاري إرسال الملف...")
                     try:
                         async with httpx.AsyncClient() as client:
                             file_resp = await client.get(link, follow_redirects=True)
                             file_bytes = file_resp.content
                             
-                            # إرسال الملف كـ Document لضمان القبول
-                            await query.message.reply_document(
-                                document=io.BytesIO(file_bytes), 
-                                filename="video.mp4",
-                                caption="🎬 تفضل الفيديو الخاص بك."
-                            )
+                            if is_audio:
+                                # إرسال الملف كصوت
+                                await query.message.reply_audio(
+                                    audio=io.BytesIO(file_bytes),
+                                    filename="audio.mp3",
+                                    caption="🎵 تفضل ملف الصوت الخاص بك."
+                                )
+                            else:
+                                # إرسال الملف كفيديو (مستند)
+                                await query.message.reply_document(
+                                    document=io.BytesIO(file_bytes), 
+                                    filename="video.mp4",
+                                    caption="🎬 تفضل الفيديو الخاص بك."
+                                )
                         await query.message.delete()
                     except Exception as e:
                         logging.error(f"Telegram upload failed: {e}")
                         await query.edit_message_text(
                             f"✅ **جاهز!**\n📦 الحجم: {size_mb}MB\n\n"
-                            f"لم يتمكن تلغرام من إرسال الفيديو مباشرة.\n"
+                            f"لم يتمكن تلغرام من إرسال الملف مباشرة.\n"
                             f"اضغط على الزر للتحميل:",
                             reply_markup=InlineKeyboardMarkup(keyboard),
                             parse_mode="Markdown"
