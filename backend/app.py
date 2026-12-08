@@ -39,9 +39,9 @@ PLATFORMS = {
     "twitter.com": "X",
     "pinterest.com": "Pinterest",
     "pin.it": "Pinterest",
-    "youtube.com": "YouTube",  # <--- أضف هذا
-    "youtu.be": "YouTube",     # <--- أضف هذا
-    "m.youtube.com": "YouTube" # <--- أضف هذا
+    "youtube.com": "YouTube",
+    "youtu.be": "YouTube",
+    "m.youtube.com": "YouTube"
 }
 
 MAX_FILE_SIZE = 200 * 1024 * 1024
@@ -148,7 +148,6 @@ def get_video_info(url):
         "skip_download": True,
         "noplaylist": True,
         "socket_timeout": 20,
-        # إعدادات خداع يوتيوب (محاكاة متصفح حقيقي)
         "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
         "extractor_args": {
             "youtube": {
@@ -228,10 +227,8 @@ def build_format_selector(quality, standard_height, requested_source_height):
     if not target_height:
         return "bestvideo+bestaudio/best"
 
-    return (
-    f"bestvideo[height<={target_height}]+bestaudio/"
-    f"best[height<={target_height}]/best"
-    )
+    # السطر الجديد الذي تم تعديله لضمان وجود الصوت
+    return f"best[height<={target_height}][acodec!=none][vcodec!=none]/bestvideo[height<={target_height}]+bestaudio/best"
 
 
 def perform_download(job_id, payload):
@@ -282,7 +279,6 @@ def perform_download(job_id, payload):
         
         if not audio_only:
             options["merge_output_format"] = "mp4"
-            # إعدادات إضافية لضمان قبول الفيديو في تلغرام
             options["postprocessors"] = [{
                 'key': 'FFmpegVideoConvertor',
                 'preferedformat': 'mp4',
@@ -565,7 +561,7 @@ def get_download_file(job_id: str):
         job["updated_at"] = time.time()
 
     def finish_file_delivery():
-        time.sleep(600) # ينتظر 10 دقائق قبل الحذف
+        time.sleep(600)
         shutil.rmtree(temp_dir, ignore_errors=True)
         with jobs_condition:
             jobs.pop(job_id, None)
