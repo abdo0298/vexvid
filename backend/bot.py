@@ -14,6 +14,9 @@ BOT_TOKEN = os.environ.get("BOT_TOKEN")
 BACKEND_URL = "https://vexvid.onrender.com"
 WELCOME_BANNER_URL = "https://i.ibb.co/bRMYZ5XT/file-0000000040888210bb1ab169edcf3abe.png"
 
+# رابط موقعك
+WEBSITE_URL = "https://vexvid.pages.dev/?utm_source=chatgpt.com"
+
 TEXTS = {
     "ar": {
         "welcome": "👋 **أهلاً بك في SaveFast!**\n\nأنا بوتك السريع لتحميل الفيديوهات بدون علامة مائية من:\n🎵 تيك توك | 📘 فيسبوك | 📸 إنستغرام | 🐦 تويتر | 📌 بينترست\n\n**⚙️ ما الذي أستطيع فعله؟**\nتحميل الفيديو بالجودة التي تريدها، أو تنزيل الصوت فقط (MP3).\n\n⚠️ **ملاحظة هامة:**\nالحد الأقصى لحجم الفيديو هو **200 ميجابايت**.\nإذا كان الفيديو أكبر من 50 ميجابايت، سأرسل لك رابطاً مباشراً.\n\n🚀 **أرسل لي رابط الفيديو الآن للبدء!**",
@@ -29,7 +32,7 @@ TEXTS = {
         "error_generic": "❌ حدث خطأ. تأكد من الرابط أو حاول لاحقاً.",
         "video_btn": "🎬 فيديو {} (~{}MB)",
         "audio_btn": "🎵 صوت فقط (MP3)",
-        "change_lang_btn": "🌐 تغيير اللغة / Change Language"
+        "change_lang_btn": "🌐 Language"
     },
     "en": {
         "welcome": "👋 **Welcome to SaveFast!**\n\nI am your fast bot to download videos without watermarks from:\n🎵 TikTok | 📘 Facebook | 📸 Instagram | 🐦 Twitter | 📌 Pinterest\n\n**⚙️ What can I do?**\nDownload videos in your preferred quality, or extract audio (MP3).\n\n⚠️ **Important Note:**\nMaximum video size is **200 MB**.\nIf the video is larger than 50 MB, I will send you a direct link.\n\n🚀 **Send me the video link now to start!**",
@@ -45,21 +48,28 @@ TEXTS = {
         "error_generic": "❌ An error occurred. Check the link or try again later.",
         "video_btn": "🎬 Video {} (~{}MB)",
         "audio_btn": "🎵 Audio only (MP3)",
-        "change_lang_btn": "🌐 Change Language / تغيير اللغة"
+        "change_lang_btn": "🌐 Language"
     }
 }
 
 def get_text(context, key, *args):
     lang = context.user_data.get("lang", "ar")
-    text = TEXTS[lang].get(key, TEXTS["ar"].get(key, ""))
+    text = TEXTS[lang].get(key, TEXTS[lang].get(key, ""))
     if args:
         return text.format(*args)
     return text
 
-def get_lang_btn(context):
-    return InlineKeyboardMarkup([[InlineKeyboardButton(get_text(context, "change_lang_btn"), callback_data="change_lang")]])
+# زرين مقسمين (ويب + لغة) تظهر فقط تحت الفيديو
+def get_video_keyboard(context):
+    return InlineKeyboardMarkup([
+        [
+            InlineKeyboardButton("🌐 Web", url=WEBSITE_URL),
+            InlineKeyboardButton(get_text(context, "change_lang_btn"), callback_data="change_lang")
+        ]
+    ])
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    # إذا كان المستخدم لديه لغة محفوظة (رسالة الترحيب نظيفة بدون أزرار)
     if "lang" in context.user_data:
         await update.message.reply_photo(
             photo=WELCOME_BANNER_URL,
@@ -68,6 +78,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         return
 
+    # مستخدم جديد: اختيار اللغة
     keyboard = [
         [InlineKeyboardButton("🇬🇧 English", callback_data="lang_en")],
         [InlineKeyboardButton("🇸🇦 العربية", callback_data="lang_ar")]
@@ -108,6 +119,7 @@ async def set_language(update: Update, context: ContextTypes.DEFAULT_TYPE):
     except Exception:
         pass
 
+    # رسالة الترحيب بعد اختيار اللغة (نظيفة بدون أزرار)
     await query.message.reply_photo(
         photo=WELCOME_BANNER_URL,
         caption=TEXTS[lang]["welcome"],
@@ -226,19 +238,19 @@ async def monitor_job(query, job_id, is_audio, context):
                             file_resp = await client.get(link, follow_redirects=True)
                             file_bytes = file_resp.content
                             
+                            # إرسال الفيديو أو الصوت مع الأزرار المقسمة فقط تحت الفيديو
                             if is_audio:
                                 await query.message.reply_audio(
                                     audio=io.BytesIO(file_bytes),
                                     filename="audio.mp3",
                                     caption=get_text(context, "here_is_audio"),
-                                    reply_markup=get_lang_btn(context)
+                                    reply_markup=get_video_keyboard(context)
                                 )
                             else:
-                                # إرسال الفيديو كفيديو (Video) وليس كملف (Document)
                                 await query.message.reply_video(
                                     video=io.BytesIO(file_bytes), 
                                     caption=get_text(context, "here_is_video"),
-                                    reply_markup=get_lang_btn(context)
+                                    reply_markup=get_video_keyboard(context)
                                 )
                         await query.message.delete()
                     except Exception as e:
@@ -246,14 +258,14 @@ async def monitor_job(query, job_id, is_audio, context):
                         await query.edit_message_text(
                             get_text(context, "ready", size_mb, link),
                             parse_mode="Markdown",
-                            reply_markup=get_lang_btn(context),
+                            reply_markup=get_video_keyboard(context),
                             disable_web_page_preview=True
                         )
                 else:
                     await query.edit_message_text(
                         get_text(context, "ready", size_mb, link),
                         parse_mode="Markdown",
-                        reply_markup=get_lang_btn(context),
+                        reply_markup=get_video_keyboard(context),
                         disable_web_page_preview=True
                     )
                 return
