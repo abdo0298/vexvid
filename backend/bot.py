@@ -72,14 +72,17 @@ def get_lang_btn():
     ])
 
 async def delete_welcome_msg(update, context):
-    if "welcome_msg_id" in context.user_data:
+    # طريقة أقوى وأكثر أماناً للحذف
+    msg_id = context.user_data.get("welcome_msg_id")
+    if msg_id:
         try:
-            await context.bot.delete_message(chat_id=update.effective_chat.id, message_id=context.user_data["welcome_msg_id"])
-            del context.user_data["welcome_msg_id"]
-        except Exception:
-            pass
+            await context.bot.delete_message(chat_id=update.effective_chat.id, message_id=msg_id)
+            context.user_data["welcome_msg_id"] = None # تصفير المتغير بعد الحذف
+        except Exception as e:
+            logging.error(f"Failed to delete welcome message: {e}")
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    # حذف أي رسالة قديمة أولاً
     await delete_welcome_msg(update, context)
 
     if "lang" in context.user_data:
@@ -144,7 +147,7 @@ async def set_language(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
 async def handle_url(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    # حذف رسالة الترحيب عند إرسال أي نص (حتى لو كان غير صحيح)
+    # الحذف الفوري قبل أي شيء
     await delete_welcome_msg(update, context)
 
     original_url = update.message.text.strip()
