@@ -166,7 +166,7 @@ def get_video_info(url):
         "skip_download": True,
         "noplaylist": True,
         "socket_timeout": 20,
-        "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        "user_agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 16_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.5 Mobile/15E148 Safari/604.1",
         "extractor_args": {
             "youtube": {
                 "player_client": ["android", "web"]
@@ -292,6 +292,9 @@ def perform_download(job_id, payload):
             "max_filesize": MAX_FILE_SIZE,
             "continuedl": True,
             "progress_hooks": [lambda status: yt_progress_hook(job_id, status)],
+            # --- إضافة جديدة لفتح الروابط المختصرة ---
+            "follow_redirect": True,
+            "user_agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 16_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.5 Mobile/15E148 Safari/604.1",
         }
         
         if not audio_only:
