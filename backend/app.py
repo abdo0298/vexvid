@@ -15,6 +15,7 @@ import glob
 import time
 import logging
 import uuid
+import re
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("vexvid")
@@ -142,6 +143,23 @@ def yt_progress_hook(job_id, status):
 
 
 def get_video_info(url):
+    # تنظيف روابط تيك توك المعقدة
+    if "tiktok.com" in url:
+        match = re.search(r'/v/(\d+)', url)
+        if match:
+            video_id = match.group(1)
+            url = f"https://www.tiktok.com/@user/video/{video_id}"
+            logger.info(f"Cleaned TikTok URL to: {url}")
+    
+    # تنظيف روابط إنستغرام وفيسبوك من المتغيرات الطويلة
+    if "instagram.com" in url or "facebook.com" in url:
+        try:
+            parsed = urlparse(url)
+            url = f"{parsed.scheme}://{parsed.netloc}{parsed.path}"
+            logger.info(f"Cleaned URL to: {url}")
+        except Exception:
+            pass
+
     options = {
         "quiet": True,
         "no_warnings": True,
@@ -227,7 +245,6 @@ def build_format_selector(quality, standard_height, requested_source_height):
     if not target_height:
         return "bestvideo+bestaudio/best"
 
-    # السطر الجديد الذي تم تعديله لضمان وجود الصوت
     return f"best[height<={target_height}][acodec!=none][vcodec!=none]/bestvideo[height<={target_height}]+bestaudio/best"
 
 
