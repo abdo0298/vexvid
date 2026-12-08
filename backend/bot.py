@@ -18,7 +18,8 @@ WEBSITE_URL = "https://vexvid.pages.dev/?utm_source=chatgpt.com"
 
 TEXTS = {
     "ar": {
-        "welcome": "👋 **أهلاً بك في VexVid!**\n\nأنا بوتك السريع لتحميل الفيديوهات بدون علامة مائية من:\n🎵 تيك توك | 📘 فيسبوك | 📸 إنستغرام | 🐦 تويتر | 📌 بينترست\n\n**⚙️ ما الذي أستطيع فعله؟**\nتحميل الفيديو بالجودة التي تريدها، أو تنزيل الصوت فقط (MP3).\n\n⚠️ **ملاحظة هامة:**\nالحد الأقصى لحجم الفيديو هو **200 ميجابايت**.\nإذا كان الفيديو أكبر من 50 ميجابايت، سأرسل لك رابطاً مباشراً.\n\n🚀 **أرسل لي رابط الفيديو الآن للبدء!**",
+        "start_prompt": "📥 **أرسل لي رابط الفيديو الذي ترغب في تنزيله الآن.**",
+        "lang_changed": "✅ **تم تغيير اللغة إلى العربية بنجاح.**\nأرسل رابط الفيديو للبدء.",
         "analyzing": "🔍 جاري تحليل الفيديو...",
         "choose_quality": "اختر الجودة التي تريدها:",
         "processing": "⏳ جاري تجهيز الملف...",
@@ -31,11 +32,12 @@ TEXTS = {
         "error_generic": "❌ حدث خطأ. تأكد من الرابط أو حاول لاحقاً.",
         "video_btn": "🎬 فيديو {} (~{}MB)",
         "audio_btn": "🎵 صوت فقط (MP3)",
-        "website_msg": "🌐 **زيارة الموقع**\n\nاضغط على الزر أدناه للانتقال إلى موقعنا الرسمي وتجربة مميزة:",
+        "website_msg": "🌐 **زيارة الموقع**\n\nاضغط على الزر أدناه للانتقال إلى موقعنا الرسمي:",
         "visit_btn": "🌐 زيارة VexVid"
     },
     "en": {
-        "welcome": "👋 **Welcome to VexVid!**\n\nI am your fast bot to download videos without watermarks from:\n🎵 TikTok | 📘 Facebook | 📸 Instagram | 🐦 Twitter | 📌 Pinterest\n\n**⚙️ What can I do?**\nDownload videos in your preferred quality, or extract audio (MP3).\n\n⚠️ **Important Note:**\nMaximum video size is **200 MB**.\nIf the video is larger than 50 MB, I will send you a direct link.\n\n🚀 **Send me the video link now to start!**",
+        "start_prompt": "📥 **Send me the video link you want to download now.**",
+        "lang_changed": "✅ **Language changed to English successfully.**\nSend a video link to start.",
         "analyzing": "🔍 Analyzing video...",
         "choose_quality": "Choose the quality you want:",
         "processing": "⏳ Preparing file...",
@@ -71,45 +73,44 @@ def get_lang_btn():
         [InlineKeyboardButton("🇸🇦 العربية", callback_data="lang_ar")]
     ])
 
-async def delete_welcome_msg(update, context):
-    # طريقة أقوى وأكثر أماناً للحذف
-    msg_id = context.user_data.get("welcome_msg_id")
+# دالة الحذف (تحذف رسالة البوت السابقة فقط)
+async def delete_last_bot_msg(update, context):
+    msg_id = context.user_data.get("last_bot_msg_id")
     if msg_id:
         try:
             await context.bot.delete_message(chat_id=update.effective_chat.id, message_id=msg_id)
-            context.user_data["welcome_msg_id"] = None # تصفير المتغير بعد الحذف
-        except Exception as e:
-            logging.error(f"Failed to delete welcome message: {e}")
+        except Exception:
+            pass # نتجاهل الخطأ إذا كانت الرسالة محذوفة مسبقاً
+    context.user_data["last_bot_msg_id"] = None
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    # حذف أي رسالة قديمة أولاً
-    await delete_welcome_msg(update, context)
+    await delete_last_bot_msg(update, context)
 
-    if "lang" in context.user_data:
-        await update.message.reply_photo(
+    if "lang" not in context.user_data:
+        msg = await update.message.reply_photo(
             photo=WELCOME_BANNER_URL,
-            caption=get_text(context, "welcome"),
-            parse_mode="Markdown"
+            caption="👋 Choose your language | اختر لغتك",
+            reply_markup=get_lang_btn()
         )
+        context.user_data["last_bot_msg_id"] = msg.message_id
         return
 
-    msg = await update.message.reply_photo(
-        photo=WELCOME_BANNER_URL,
-        caption="👋 Choose your language | اختر لغتك",
-        reply_markup=get_lang_btn()
+    msg = await update.message.reply_text(
+        get_text(context, "start_prompt"),
+        parse_mode="Markdown"
     )
-    context.user_data["welcome_msg_id"] = msg.message_id
+    context.user_data["last_bot_msg_id"] = msg.message_id
 
 async def lang_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await delete_welcome_msg(update, context)
+    await delete_last_bot_msg(update, context)
     msg = await update.message.reply_text(
         "👋 Choose your language | اختر لغتك",
         reply_markup=get_lang_btn()
     )
-    context.user_data["welcome_msg_id"] = msg.message_id
+    context.user_data["last_bot_msg_id"] = msg.message_id
 
 async def web_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await delete_welcome_msg(update, context)
+    await delete_last_bot_msg(update, context)
     await update.message.reply_text(
         get_text(context, "website_msg"),
         reply_markup=get_web_btn(context),
@@ -120,18 +121,6 @@ async def set_language(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
     
-    if query.data == "change_lang":
-        try:
-            await query.message.delete()
-        except Exception:
-            pass
-        msg = await query.message.reply_text(
-            "👋 Choose your language | اختر لغتك",
-            reply_markup=get_lang_btn()
-        )
-        context.user_data["welcome_msg_id"] = msg.message_id
-        return
-
     lang = query.data.split("_")[1]
     context.user_data["lang"] = lang
     
@@ -140,15 +129,14 @@ async def set_language(update: Update, context: ContextTypes.DEFAULT_TYPE):
     except Exception:
         pass
 
-    await query.message.reply_photo(
-        photo=WELCOME_BANNER_URL,
-        caption=TEXTS[lang]["welcome"],
+    msg = await query.message.reply_text(
+        get_text(context, "lang_changed"),
         parse_mode="Markdown"
     )
+    context.user_data["last_bot_msg_id"] = msg.message_id
 
 async def handle_url(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    # الحذف الفوري قبل أي شيء
-    await delete_welcome_msg(update, context)
+    await delete_last_bot_msg(update, context)
 
     original_url = update.message.text.strip()
     if not original_url.startswith("http"):
