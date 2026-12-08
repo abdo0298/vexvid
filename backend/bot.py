@@ -56,13 +56,11 @@ def get_text(context, key, *args):
         return text.format(*args)
     return text
 
-# دالة لإنشاء زر تغيير اللغة (نستخدمها فقط عند إرسال الفيديو)
 def get_lang_btn(context):
     return InlineKeyboardMarkup([[InlineKeyboardButton(get_text(context, "change_lang_btn"), callback_data="change_lang")]])
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if "lang" in context.user_data:
-        # رسالة الترحيب بدون أي أزرار
         await update.message.reply_photo(
             photo=WELCOME_BANNER_URL,
             caption=get_text(context, "welcome"),
@@ -110,7 +108,6 @@ async def set_language(update: Update, context: ContextTypes.DEFAULT_TYPE):
     except Exception:
         pass
 
-    # رسالة الترحيب بعد اختيار اللغة (بدون أزرار)
     await query.message.reply_photo(
         photo=WELCOME_BANNER_URL,
         caption=TEXTS[lang]["welcome"],
@@ -230,7 +227,6 @@ async def monitor_job(query, job_id, is_audio, context):
                             file_bytes = file_resp.content
                             
                             if is_audio:
-                                # إرسال الصوت مع زر تغيير اللغة فقط
                                 await query.message.reply_audio(
                                     audio=io.BytesIO(file_bytes),
                                     filename="audio.mp3",
@@ -238,17 +234,15 @@ async def monitor_job(query, job_id, is_audio, context):
                                     reply_markup=get_lang_btn(context)
                                 )
                             else:
-                                # إرسال الفيديو مع زر تغيير اللغة فقط
-                                await query.message.reply_document(
-                                    document=io.BytesIO(file_bytes), 
-                                    filename="video.mp4",
+                                # إرسال الفيديو كفيديو (Video) وليس كملف (Document)
+                                await query.message.reply_video(
+                                    video=io.BytesIO(file_bytes), 
                                     caption=get_text(context, "here_is_video"),
                                     reply_markup=get_lang_btn(context)
                                 )
                         await query.message.delete()
                     except Exception as e:
                         logging.error(f"Telegram upload failed: {e}")
-                        # في حال فشل الإرسال، نرسل الرابط النصي مع زر تغيير اللغة
                         await query.edit_message_text(
                             get_text(context, "ready", size_mb, link),
                             parse_mode="Markdown",
@@ -256,7 +250,6 @@ async def monitor_job(query, job_id, is_audio, context):
                             disable_web_page_preview=True
                         )
                 else:
-                    # إرسال الرابط النصي مع زر تغيير اللغة فقط
                     await query.edit_message_text(
                         get_text(context, "ready", size_mb, link),
                         parse_mode="Markdown",
