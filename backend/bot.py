@@ -13,7 +13,8 @@ logging.basicConfig(format='%(asctime)s - %(name)s - %(levelname)s - %(message)s
 
 BOT_TOKEN = os.environ.get("BOT_TOKEN")
 BACKEND_URL = "https://vexvid.onrender.com"
-WELCOME_BANNER_URL = "https://i.ibb.co/bRMYZ5XT/file-0000000040888210bb1ab169edcf3abe.png"
+# تم تغيير رابط الصورة هنا
+WELCOME_BANNER_URL = "https://i.ibb.co/q39jb2h1/file-00000000dcfc82108b858ee4a09b6980.png"
 WEBSITE_URL = "https://vexvid.pages.dev/?utm_source=chatgpt.com"
 
 TEXTS = {
@@ -89,7 +90,6 @@ async def delete_last_bot_msg(update, context):
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await delete_last_bot_msg(update, context)
 
-    # إذا كان المستخدم جديداً (ليس لديه لغة)
     if "lang" not in context.user_data:
         msg = await update.message.reply_photo(
             photo=WELCOME_BANNER_URL,
@@ -99,7 +99,6 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data["last_bot_msg_id"] = msg.message_id
         return
 
-    # إذا كان لديه لغة، نرسل رسالة قصيرة فقط
     msg = await update.message.reply_text(
         get_text(context, "start_prompt"),
         parse_mode="Markdown"
@@ -134,7 +133,6 @@ async def set_language(update: Update, context: ContextTypes.DEFAULT_TYPE):
     except Exception:
         pass
 
-    # إرسال رسالة الترحيب الطويلة (بالصورة) عند اختيار اللغة لأول مرة
     if "has_seen_welcome" not in context.user_data:
         context.user_data["has_seen_welcome"] = True
         msg = await query.message.reply_photo(
@@ -143,7 +141,6 @@ async def set_language(update: Update, context: ContextTypes.DEFAULT_TYPE):
             parse_mode="Markdown"
         )
     else:
-        # إذا كان يغير اللغة، نرسل رسالة التأكيد القصيرة فقط
         msg = await query.message.reply_text(
             get_text(context, "lang_changed"),
             parse_mode="Markdown"
