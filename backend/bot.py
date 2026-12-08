@@ -7,7 +7,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import Application, CommandHandler, MessageHandler, CallbackQueryHandler, filters, ContextTypes
 import httpx
-import re # لتنظيف الروابط
+import re
 
 logging.basicConfig(format='%(asctime)s - %(name)s - %(levelname)s - %(message)s', level=logging.INFO)
 
@@ -18,7 +18,7 @@ WEBSITE_URL = "https://vexvid.pages.dev/?utm_source=chatgpt.com"
 
 TEXTS = {
     "ar": {
-        "welcome": "👋 **أهلاً بك في SaveFast!**\n\nأنا بوتك السريع لتحميل الفيديوهات بدون علامة مائية من:\n🎵 تيك توك | 📘 فيسبوك | 📸 إنستغرام | 🐦 تويتر | 📌 بينترست\n\n**⚙️ ما الذي أستطيع فعله؟**\nتحميل الفيديو بالجودة التي تريدها، أو تنزيل الصوت فقط (MP3).\n\n⚠️ **ملاحظة هامة:**\nالحد الأقصى لحجم الفيديو هو **200 ميجابايت**.\nإذا كان الفيديو أكبر من 50 ميجابايت، سأرسل لك رابطاً مباشراً.\n\n🚀 **أرسل لي رابط الفيديو الآن للبدء!**",
+        "welcome": "👋 **أهلاً بك في VexVid!**\n\nأنا بوتك السريع لتحميل الفيديوهات بدون علامة مائية من:\n🎵 تيك توك | 📘 فيسبوك | 📸 إنستغرام | 🐦 تويتر | 📌 بينترست\n\n**⚙️ ما الذي أستطيع فعله؟**\nتحميل الفيديو بالجودة التي تريدها، أو تنزيل الصوت فقط (MP3).\n\n⚠️ **ملاحظة هامة:**\nالحد الأقصى لحجم الفيديو هو **200 ميجابايت**.\nإذا كان الفيديو أكبر من 50 ميجابايت، سأرسل لك رابطاً مباشراً.\n\n🚀 **أرسل لي رابط الفيديو الآن للبدء!**",
         "analyzing": "🔍 جاري تحليل الفيديو...",
         "choose_quality": "اختر الجودة التي تريدها:",
         "processing": "⏳ جاري تجهيز الملف...",
@@ -31,10 +31,11 @@ TEXTS = {
         "error_generic": "❌ حدث خطأ. تأكد من الرابط أو حاول لاحقاً.",
         "video_btn": "🎬 فيديو {} (~{}MB)",
         "audio_btn": "🎵 صوت فقط (MP3)",
-        "change_lang_btn": "🌐 Language"
+        "website_msg": "🌐 **زيارة الموقع**\n\nاضغط على الزر أدناه للانتقال إلى موقعنا الرسمي وتجربة مميزة:",
+        "visit_btn": "🌐 زيارة VexVid"
     },
     "en": {
-        "welcome": "👋 **Welcome to SaveFast!**\n\nI am your fast bot to download videos without watermarks from:\n🎵 TikTok | 📘 Facebook | 📸 Instagram | 🐦 Twitter | 📌 Pinterest\n\n**⚙️ What can I do?**\nDownload videos in your preferred quality, or extract audio (MP3).\n\n⚠️ **Important Note:**\nMaximum video size is **200 MB**.\nIf the video is larger than 50 MB, I will send you a direct link.\n\n🚀 **Send me the video link now to start!**",
+        "welcome": "👋 **Welcome to VexVid!**\n\nI am your fast bot to download videos without watermarks from:\n🎵 TikTok | 📘 Facebook | 📸 Instagram | 🐦 Twitter | 📌 Pinterest\n\n**⚙️ What can I do?**\nDownload videos in your preferred quality, or extract audio (MP3).\n\n⚠️ **Important Note:**\nMaximum video size is **200 MB**.\nIf the video is larger than 50 MB, I will send you a direct link.\n\n🚀 **Send me the video link now to start!**",
         "analyzing": "🔍 Analyzing video...",
         "choose_quality": "Choose the quality you want:",
         "processing": "⏳ Preparing file...",
@@ -47,7 +48,8 @@ TEXTS = {
         "error_generic": "❌ An error occurred. Check the link or try again later.",
         "video_btn": "🎬 Video {} (~{}MB)",
         "audio_btn": "🎵 Audio only (MP3)",
-        "change_lang_btn": "🌐 Language"
+        "website_msg": "🌐 **Visit Website**\n\nClick the button below to visit our official website:",
+        "visit_btn": "🌐 Visit VexVid"
     }
 }
 
@@ -58,15 +60,29 @@ def get_text(context, key, *args):
         return text.format(*args)
     return text
 
-def get_video_keyboard(context):
+def get_web_btn(context):
     return InlineKeyboardMarkup([
-        [
-            InlineKeyboardButton("🌐 Web", url=WEBSITE_URL),
-            InlineKeyboardButton(get_text(context, "change_lang_btn"), callback_data="change_lang")
-        ]
+        [InlineKeyboardButton(get_text(context, "visit_btn"), url=WEBSITE_URL)]
     ])
 
+def get_lang_btn():
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("🇬🇧 English", callback_data="lang_en")],
+        [InlineKeyboardButton("🇸🇦 العربية", callback_data="lang_ar")]
+    ])
+
+# دالة لحذف رسالة الترحيب إذا كانت موجودة
+async def delete_welcome_msg(update, context):
+    if "welcome_msg_id" in context.user_data:
+        try:
+            await context.bot.delete_message(chat_id=update.effective_chat.id, message_id=context.user_data["welcome_msg_id"])
+            del context.user_data["welcome_msg_id"]
+        except Exception:
+            pass
+
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await delete_welcome_msg(update, context)
+
     if "lang" in context.user_data:
         await update.message.reply_photo(
             photo=WELCOME_BANNER_URL,
@@ -75,16 +91,28 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         return
 
-    keyboard = [
-        [InlineKeyboardButton("🇬🇧 English", callback_data="lang_en")],
-        [InlineKeyboardButton("🇸🇦 العربية", callback_data="lang_ar")]
-    ]
     msg = await update.message.reply_photo(
         photo=WELCOME_BANNER_URL,
         caption="👋 Choose your language | اختر لغتك",
-        reply_markup=InlineKeyboardMarkup(keyboard)
+        reply_markup=get_lang_btn()
     )
     context.user_data["welcome_msg_id"] = msg.message_id
+
+async def lang_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await delete_welcome_msg(update, context)
+    msg = await update.message.reply_text(
+        "👋 Choose your language | اختر لغتك",
+        reply_markup=get_lang_btn()
+    )
+    context.user_data["welcome_msg_id"] = msg.message_id
+
+async def web_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await delete_welcome_msg(update, context)
+    await update.message.reply_text(
+        get_text(context, "website_msg"),
+        reply_markup=get_web_btn(context),
+        parse_mode="Markdown"
+    )
 
 async def set_language(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
@@ -95,14 +123,9 @@ async def set_language(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await query.message.delete()
         except Exception:
             pass
-        keyboard = [
-            [InlineKeyboardButton("🇬🇧 English", callback_data="lang_en")],
-            [InlineKeyboardButton("🇸🇦 العربية", callback_data="lang_ar")]
-        ]
-        msg = await query.message.reply_photo(
-            photo=WELCOME_BANNER_URL,
-            caption="👋 Choose your language | اختر لغتك",
-            reply_markup=InlineKeyboardMarkup(keyboard)
+        msg = await query.message.reply_text(
+            "👋 Choose your language | اختر لغتك",
+            reply_markup=get_lang_btn()
         )
         context.user_data["welcome_msg_id"] = msg.message_id
         return
@@ -122,12 +145,8 @@ async def set_language(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
 async def handle_url(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if "welcome_msg_id" in context.user_data:
-        try:
-            await context.bot.delete_message(chat_id=update.effective_chat.id, message_id=context.user_data["welcome_msg_id"])
-            del context.user_data["welcome_msg_id"]
-        except Exception:
-            pass
+    # حذف رسالة الترحيب أو اللغة عند إرسال أي رسالة نصية
+    await delete_welcome_msg(update, context)
 
     original_url = update.message.text.strip()
     if not original_url.startswith("http"):
@@ -135,7 +154,6 @@ async def handle_url(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     url = original_url
-    # تنظيف روابط تيك توك المعقدة داخل البوت قبل إرسالها للموقع
     if "tiktok.com" in url:
         match = re.search(r'/v/(\d+)', url)
         if match:
@@ -150,7 +168,6 @@ async def handle_url(update: Update, context: ContextTypes.DEFAULT_TYPE):
             response = await client.post(f"{BACKEND_URL}/api/analyze", json={"url": url})
         
         if response.status_code != 200:
-            # تم إزالة Markdown من هنا لحل مشكلة السجل
             await msg.edit_text(get_text(context, "error_generic"))
             return
         
@@ -248,28 +265,26 @@ async def monitor_job(query, job_id, is_audio, context):
                                     audio=io.BytesIO(file_bytes),
                                     filename="audio.mp3",
                                     caption=get_text(context, "here_is_audio"),
-                                    reply_markup=get_video_keyboard(context)
+                                    reply_markup=get_web_btn(context) # زر الموقع تحت الفيديو
                                 )
                             else:
                                 await query.message.reply_video(
                                     video=io.BytesIO(file_bytes), 
                                     caption=get_text(context, "here_is_video"),
-                                    reply_markup=get_video_keyboard(context)
+                                    reply_markup=get_web_btn(context) # زر الموقع تحت الفيديو
                                 )
                         await query.message.delete()
                     except Exception as e:
                         logging.error(f"Telegram upload failed: {e}")
-                        # تم إزالة Markdown من هنا أيضاً
                         await query.edit_message_text(
                             get_text(context, "ready", size_mb, link),
-                            reply_markup=get_video_keyboard(context),
+                            reply_markup=get_web_btn(context),
                             disable_web_page_preview=True
                         )
                 else:
-                    # تم إزالة Markdown من هنا أيضاً
                     await query.edit_message_text(
                         get_text(context, "ready", size_mb, link),
-                        reply_markup=get_video_keyboard(context),
+                        reply_markup=get_web_btn(context),
                         disable_web_page_preview=True
                     )
                 return
@@ -278,7 +293,7 @@ async def monitor_job(query, job_id, is_audio, context):
                 return
         except Exception:
             continue
-    await query.edit_text(get_text(context, "error_generic"))
+    await query.edit_message_text(get_text(context, "error_generic"))
 
 def run_dummy_server():
     class DummyHandler(BaseHTTPRequestHandler):
@@ -295,6 +310,8 @@ def main():
         return
     application = Application.builder().token(BOT_TOKEN).build()
     application.add_handler(CommandHandler("start", start))
+    application.add_handler(CommandHandler("lang", lang_command))
+    application.add_handler(CommandHandler("web", web_command)) # إضافة أمر الويب
     application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_url))
     application.add_handler(CallbackQueryHandler(set_language, pattern="^lang_|^change_lang$"))
     application.add_handler(CallbackQueryHandler(handle_quality))
