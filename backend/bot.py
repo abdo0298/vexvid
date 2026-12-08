@@ -19,6 +19,8 @@ WEBSITE_URL = "https://vexvid.pages.dev/?utm_source=chatgpt.com"
 TEXTS = {
     "ar": {
         "welcome": "👋 **أهلاً بك في VexVid!**\n\nأنا بوتك السريع لتحميل الفيديوهات بدون علامة مائية من:\n🎵 تيك توك | 📘 فيسبوك | 📸 إنستغرام | 🐦 تويتر | 📌 بينترست\n\n**⚙️ ما الذي أستطيع فعله؟**\nتحميل الفيديو بالجودة التي تريدها، أو تنزيل الصوت فقط (MP3).\n\n⚠️ **ملاحظة هامة:**\nالحد الأقصى لحجم الفيديو هو **200 ميجابايت**.\nإذا كان الفيديو أكبر من 50 ميجابايت، سأرسل لك رابطاً مباشراً.\n\n🚀 **أرسل لي رابط الفيديو الآن للبدء!**",
+        "start_prompt": "📥 **أرسل لي رابط الفيديو الذي ترغب في تنزيله الآن.**",
+        "lang_changed": "✅ **تم تغيير اللغة إلى العربية بنجاح.**\nأرسل رابط الفيديو للبدء.",
         "analyzing": "🔍 جاري تحليل الفيديو...",
         "choose_quality": "اختر الجودة التي تريدها:",
         "processing": "⏳ جاري تجهيز الملف...",
@@ -32,10 +34,13 @@ TEXTS = {
         "video_btn": "🎬 فيديو {} (~{}MB)",
         "audio_btn": "🎵 صوت فقط (MP3)",
         "website_msg": "🌐 **زيارة الموقع**\n\nاضغط على الزر أدناه للانتقال إلى موقعنا الرسمي وتجربة مميزة:",
-        "visit_btn": "🌐 زيارة VexVid"
+        "visit_btn": "🌐 زيارة VexVid",
+        "choose_lang": "👋 Choose your language | اختر لغتك"
     },
     "en": {
         "welcome": "👋 **Welcome to VexVid!**\n\nI am your fast bot to download videos without watermarks from:\n🎵 TikTok | 📘 Facebook | 📸 Instagram | 🐦 Twitter | 📌 Pinterest\n\n**⚙️ What can I do?**\nDownload videos in your preferred quality, or extract audio (MP3).\n\n⚠️ **Important Note:**\nMaximum video size is **200 MB**.\nIf the video is larger than 50 MB, I will send you a direct link.\n\n🚀 **Send me the video link now to start!**",
+        "start_prompt": "📥 **Send me the video link you want to download now.**",
+        "lang_changed": "✅ **Language changed to English successfully.**\nSend a video link to start.",
         "analyzing": "🔍 Analyzing video...",
         "choose_quality": "Choose the quality you want:",
         "processing": "⏳ Preparing file...",
@@ -49,7 +54,8 @@ TEXTS = {
         "video_btn": "🎬 Video {} (~{}MB)",
         "audio_btn": "🎵 Audio only (MP3)",
         "website_msg": "🌐 **Visit Website**\n\nClick the button below to visit our official website:",
-        "visit_btn": "🌐 Visit VexVid"
+        "visit_btn": "🌐 Visit VexVid",
+        "choose_lang": "👋 Choose your language | اختر لغتك"
     }
 }
 
@@ -83,18 +89,19 @@ async def delete_last_bot_msg(update, context):
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await delete_last_bot_msg(update, context)
 
+    # إذا كان المستخدم جديداً (ليس لديه لغة)
     if "lang" not in context.user_data:
         msg = await update.message.reply_photo(
             photo=WELCOME_BANNER_URL,
-            caption="👋 Choose your language | اختر لغتك",
+            caption=get_text(context, "choose_lang"),
             reply_markup=get_lang_btn()
         )
         context.user_data["last_bot_msg_id"] = msg.message_id
         return
 
-    msg = await update.message.reply_photo(
-        photo=WELCOME_BANNER_URL,
-        caption=get_text(context, "welcome"),
+    # إذا كان لديه لغة، نرسل رسالة قصيرة فقط
+    msg = await update.message.reply_text(
+        get_text(context, "start_prompt"),
         parse_mode="Markdown"
     )
     context.user_data["last_bot_msg_id"] = msg.message_id
@@ -127,11 +134,21 @@ async def set_language(update: Update, context: ContextTypes.DEFAULT_TYPE):
     except Exception:
         pass
 
-    msg = await query.message.reply_photo(
-        photo=WELCOME_BANNER_URL,
-        caption=TEXTS[lang]["welcome"],
-        parse_mode="Markdown"
-    )
+    # إرسال رسالة الترحيب الطويلة (بالصورة) عند اختيار اللغة لأول مرة
+    if "has_seen_welcome" not in context.user_data:
+        context.user_data["has_seen_welcome"] = True
+        msg = await query.message.reply_photo(
+            photo=WELCOME_BANNER_URL,
+            caption=TEXTS[lang]["welcome"],
+            parse_mode="Markdown"
+        )
+    else:
+        # إذا كان يغير اللغة، نرسل رسالة التأكيد القصيرة فقط
+        msg = await query.message.reply_text(
+            get_text(context, "lang_changed"),
+            parse_mode="Markdown"
+        )
+    
     context.user_data["last_bot_msg_id"] = msg.message_id
 
 async def handle_url(update: Update, context: ContextTypes.DEFAULT_TYPE):
