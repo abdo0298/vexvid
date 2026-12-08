@@ -7,14 +7,13 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import Application, CommandHandler, MessageHandler, CallbackQueryHandler, filters, ContextTypes
 import httpx
+import re # لتنظيف الروابط
 
 logging.basicConfig(format='%(asctime)s - %(name)s - %(levelname)s - %(message)s', level=logging.INFO)
 
 BOT_TOKEN = os.environ.get("BOT_TOKEN")
 BACKEND_URL = "https://vexvid.onrender.com"
 WELCOME_BANNER_URL = "https://i.ibb.co/bRMYZ5XT/file-0000000040888210bb1ab169edcf3abe.png"
-
-# رابط موقعك
 WEBSITE_URL = "https://vexvid.pages.dev/?utm_source=chatgpt.com"
 
 TEXTS = {
@@ -59,7 +58,6 @@ def get_text(context, key, *args):
         return text.format(*args)
     return text
 
-# زرين مقسمين (ويب + لغة) تظهر فقط تحت الفيديو
 def get_video_keyboard(context):
     return InlineKeyboardMarkup([
         [
@@ -69,7 +67,6 @@ def get_video_keyboard(context):
     ])
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    # إذا كان المستخدم لديه لغة محفوظة (رسالة الترحيب نظيفة بدون أزرار)
     if "lang" in context.user_data:
         await update.message.reply_photo(
             photo=WELCOME_BANNER_URL,
@@ -78,7 +75,6 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         return
 
-    # مستخدم جديد: اختيار اللغة
     keyboard = [
         [InlineKeyboardButton("🇬🇧 English", callback_data="lang_en")],
         [InlineKeyboardButton("🇸🇦 العربية", callback_data="lang_ar")]
@@ -119,7 +115,6 @@ async def set_language(update: Update, context: ContextTypes.DEFAULT_TYPE):
     except Exception:
         pass
 
-    # رسالة الترحيب بعد اختيار اللغة (نظيفة بدون أزرار)
     await query.message.reply_photo(
         photo=WELCOME_BANNER_URL,
         caption=TEXTS[lang]["welcome"],
@@ -134,10 +129,19 @@ async def handle_url(update: Update, context: ContextTypes.DEFAULT_TYPE):
         except Exception:
             pass
 
-    url = update.message.text.strip()
-    if not url.startswith("http"):
+    original_url = update.message.text.strip()
+    if not original_url.startswith("http"):
         await update.message.reply_text(get_text(context, "error_url"))
         return
+
+    url = original_url
+    # تنظيف روابط تيك توك المعقدة داخل البوت قبل إرسالها للموقع
+    if "tiktok.com" in url:
+        match = re.search(r'/v/(\d+)', url)
+        if match:
+            video_id = match.group(1)
+            url = f"https://www.tiktok.com/@user/video/{video_id}"
+            logging.info(f"Bot cleaned TikTok URL to: {url}")
 
     msg = await update.message.reply_text(get_text(context, "analyzing"))
     
@@ -146,6 +150,7 @@ async def handle_url(update: Update, context: ContextTypes.DEFAULT_TYPE):
             response = await client.post(f"{BACKEND_URL}/api/analyze", json={"url": url})
         
         if response.status_code != 200:
+            # تم إزالة Markdown من هنا لحل مشكلة السجل
             await msg.edit_text(get_text(context, "error_generic"))
             return
         
@@ -238,7 +243,6 @@ async def monitor_job(query, job_id, is_audio, context):
                             file_resp = await client.get(link, follow_redirects=True)
                             file_bytes = file_resp.content
                             
-                            # إرسال الفيديو أو الصوت مع الأزرار المقسمة فقط تحت الفيديو
                             if is_audio:
                                 await query.message.reply_audio(
                                     audio=io.BytesIO(file_bytes),
@@ -255,16 +259,16 @@ async def monitor_job(query, job_id, is_audio, context):
                         await query.message.delete()
                     except Exception as e:
                         logging.error(f"Telegram upload failed: {e}")
+                        # تم إزالة Markdown من هنا أيضاً
                         await query.edit_message_text(
                             get_text(context, "ready", size_mb, link),
-                            parse_mode="Markdown",
                             reply_markup=get_video_keyboard(context),
                             disable_web_page_preview=True
                         )
                 else:
+                    # تم إزالة Markdown من هنا أيضاً
                     await query.edit_message_text(
                         get_text(context, "ready", size_mb, link),
-                        parse_mode="Markdown",
                         reply_markup=get_video_keyboard(context),
                         disable_web_page_preview=True
                     )
@@ -274,7 +278,7 @@ async def monitor_job(query, job_id, is_audio, context):
                 return
         except Exception:
             continue
-    await query.edit_message_text(get_text(context, "error_generic"))
+    await query.edit_text(get_text(context, "error_generic"))
 
 def run_dummy_server():
     class DummyHandler(BaseHTTPRequestHandler):
