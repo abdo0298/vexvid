@@ -13,7 +13,6 @@ logging.basicConfig(format='%(asctime)s - %(name)s - %(levelname)s - %(message)s
 
 BOT_TOKEN = os.environ.get("BOT_TOKEN")
 BACKEND_URL = "https://vexvid.onrender.com"
-# تم تغيير رابط الصورة هنا
 WELCOME_BANNER_URL = "https://i.ibb.co/q39jb2h1/file-00000000dcfc82108b858ee4a09b6980.png"
 WEBSITE_URL = "https://vexvid.pages.dev/?utm_source=chatgpt.com"
 
@@ -149,7 +148,9 @@ async def set_language(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data["last_bot_msg_id"] = msg.message_id
 
 async def handle_url(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    # إضافة تأخير بسيط لضمان حذف الرسالة السابقة قبل إرسال الجديدة
     await delete_last_bot_msg(update, context)
+    await asyncio.sleep(0.5) 
 
     original_url = update.message.text.strip()
     if not original_url.startswith("http"):
