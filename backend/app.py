@@ -229,8 +229,8 @@ def build_format_selector(quality, standard_height, requested_source_height):
         return "bestvideo+bestaudio/best"
 
     return (
-        f"bestvideo[height<={target_height}]+bestaudio/"
-        f"best[height<={target_height}]/best"
+    f"bestvideo[height<={target_height}]+bestaudio/"
+    f"best[height<={target_height}]/best"
     )
 
 
