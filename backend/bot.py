@@ -18,8 +18,7 @@ WEBSITE_URL = "https://vexvid.pages.dev/?utm_source=chatgpt.com"
 
 TEXTS = {
     "ar": {
-        "start_prompt": "📥 **أرسل لي رابط الفيديو الذي ترغب في تنزيله الآن.**",
-        "lang_changed": "✅ **تم تغيير اللغة إلى العربية بنجاح.**\nأرسل رابط الفيديو للبدء.",
+        "welcome": "👋 **أهلاً بك في VexVid!**\n\nأنا بوتك السريع لتحميل الفيديوهات بدون علامة مائية من:\n🎵 تيك توك | 📘 فيسبوك | 📸 إنستغرام | 🐦 تويتر | 📌 بينترست\n\n**⚙️ ما الذي أستطيع فعله؟**\nتحميل الفيديو بالجودة التي تريدها، أو تنزيل الصوت فقط (MP3).\n\n⚠️ **ملاحظة هامة:**\nالحد الأقصى لحجم الفيديو هو **200 ميجابايت**.\nإذا كان الفيديو أكبر من 50 ميجابايت، سأرسل لك رابطاً مباشراً.\n\n🚀 **أرسل لي رابط الفيديو الآن للبدء!**",
         "analyzing": "🔍 جاري تحليل الفيديو...",
         "choose_quality": "اختر الجودة التي تريدها:",
         "processing": "⏳ جاري تجهيز الملف...",
@@ -32,12 +31,11 @@ TEXTS = {
         "error_generic": "❌ حدث خطأ. تأكد من الرابط أو حاول لاحقاً.",
         "video_btn": "🎬 فيديو {} (~{}MB)",
         "audio_btn": "🎵 صوت فقط (MP3)",
-        "website_msg": "🌐 **زيارة الموقع**\n\nاضغط على الزر أدناه للانتقال إلى موقعنا الرسمي:",
+        "website_msg": "🌐 **زيارة الموقع**\n\nاضغط على الزر أدناه للانتقال إلى موقعنا الرسمي وتجربة مميزة:",
         "visit_btn": "🌐 زيارة VexVid"
     },
     "en": {
-        "start_prompt": "📥 **Send me the video link you want to download now.**",
-        "lang_changed": "✅ **Language changed to English successfully.**\nSend a video link to start.",
+        "welcome": "👋 **Welcome to VexVid!**\n\nI am your fast bot to download videos without watermarks from:\n🎵 TikTok | 📘 Facebook | 📸 Instagram | 🐦 Twitter | 📌 Pinterest\n\n**⚙️ What can I do?**\nDownload videos in your preferred quality, or extract audio (MP3).\n\n⚠️ **Important Note:**\nMaximum video size is **200 MB**.\nIf the video is larger than 50 MB, I will send you a direct link.\n\n🚀 **Send me the video link now to start!**",
         "analyzing": "🔍 Analyzing video...",
         "choose_quality": "Choose the quality you want:",
         "processing": "⏳ Preparing file...",
@@ -73,14 +71,13 @@ def get_lang_btn():
         [InlineKeyboardButton("🇸🇦 العربية", callback_data="lang_ar")]
     ])
 
-# دالة الحذف (تحذف رسالة البوت السابقة فقط)
 async def delete_last_bot_msg(update, context):
     msg_id = context.user_data.get("last_bot_msg_id")
     if msg_id:
         try:
             await context.bot.delete_message(chat_id=update.effective_chat.id, message_id=msg_id)
         except Exception:
-            pass # نتجاهل الخطأ إذا كانت الرسالة محذوفة مسبقاً
+            pass
     context.user_data["last_bot_msg_id"] = None
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -95,8 +92,9 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data["last_bot_msg_id"] = msg.message_id
         return
 
-    msg = await update.message.reply_text(
-        get_text(context, "start_prompt"),
+    msg = await update.message.reply_photo(
+        photo=WELCOME_BANNER_URL,
+        caption=get_text(context, "welcome"),
         parse_mode="Markdown"
     )
     context.user_data["last_bot_msg_id"] = msg.message_id
@@ -129,8 +127,9 @@ async def set_language(update: Update, context: ContextTypes.DEFAULT_TYPE):
     except Exception:
         pass
 
-    msg = await query.message.reply_text(
-        get_text(context, "lang_changed"),
+    msg = await query.message.reply_photo(
+        photo=WELCOME_BANNER_URL,
+        caption=TEXTS[lang]["welcome"],
         parse_mode="Markdown"
     )
     context.user_data["last_bot_msg_id"] = msg.message_id
