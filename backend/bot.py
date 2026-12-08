@@ -71,7 +71,6 @@ def get_lang_btn():
         [InlineKeyboardButton("🇸🇦 العربية", callback_data="lang_ar")]
     ])
 
-# دالة لحذف رسالة الترحيب إذا كانت موجودة
 async def delete_welcome_msg(update, context):
     if "welcome_msg_id" in context.user_data:
         try:
@@ -145,7 +144,7 @@ async def set_language(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
 async def handle_url(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    # حذف رسالة الترحيب أو اللغة عند إرسال أي رسالة نصية
+    # حذف رسالة الترحيب عند إرسال أي نص (حتى لو كان غير صحيح)
     await delete_welcome_msg(update, context)
 
     original_url = update.message.text.strip()
@@ -265,13 +264,13 @@ async def monitor_job(query, job_id, is_audio, context):
                                     audio=io.BytesIO(file_bytes),
                                     filename="audio.mp3",
                                     caption=get_text(context, "here_is_audio"),
-                                    reply_markup=get_web_btn(context) # زر الموقع تحت الفيديو
+                                    reply_markup=get_web_btn(context)
                                 )
                             else:
                                 await query.message.reply_video(
                                     video=io.BytesIO(file_bytes), 
                                     caption=get_text(context, "here_is_video"),
-                                    reply_markup=get_web_btn(context) # زر الموقع تحت الفيديو
+                                    reply_markup=get_web_btn(context)
                                 )
                         await query.message.delete()
                     except Exception as e:
@@ -311,7 +310,7 @@ def main():
     application = Application.builder().token(BOT_TOKEN).build()
     application.add_handler(CommandHandler("start", start))
     application.add_handler(CommandHandler("lang", lang_command))
-    application.add_handler(CommandHandler("web", web_command)) # إضافة أمر الويب
+    application.add_handler(CommandHandler("web", web_command))
     application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_url))
     application.add_handler(CallbackQueryHandler(set_language, pattern="^lang_|^change_lang$"))
     application.add_handler(CallbackQueryHandler(handle_quality))
