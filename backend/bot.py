@@ -31,7 +31,6 @@ TEXTS = {
         "error_url": "❌ عذراً، أرسل رابط فيديو صحيح يبدأ بـ http.",
         "error_size": "❌ عذراً، حجم الفيديو يتجاوز 200 ميجابايت.",
         "error_generic": "❌ حدث خطأ. تأكد من الرابط أو حاول لاحقاً.",
-        # رسالة الخطأ الذكية الجديدة
         "error_tiktok_short": "❌ عذراً، هذا الرابط المختصر محمي من تيك توك.\n\n💡 **كيف تحصل على الرابط الصحيح؟**\nافتح الفيديو في تطبيق تيك توك، واضغط على (مشاركة) ثم (نسخ الرابط)، وأرسل الرابط الطويل الذي يبدأ بـ `www.tiktok.com/@...`",
         "video_btn": "🎬 فيديو {} (~{}MB)",
         "audio_btn": "🎵 صوت فقط (MP3)",
@@ -53,7 +52,6 @@ TEXTS = {
         "error_url": "❌ Sorry, please send a valid video link starting with http.",
         "error_size": "❌ Sorry, the video exceeds 200 MB.",
         "error_generic": "❌ An error occurred. Check the link or try again later.",
-        # رسالة الخطأ الذكية الجديدة
         "error_tiktok_short": "❌ Sorry, this short link is protected by TikTok.\n\n💡 **How to get the correct link?**\nOpen the video in the TikTok app, click (Share) then (Copy link), and send the long link starting with `www.tiktok.com/@...`",
         "video_btn": "🎬 Video {} (~{}MB)",
         "audio_btn": "🎵 Audio only (MP3)",
@@ -175,8 +173,8 @@ async def handle_url(update: Update, context: ContextTypes.DEFAULT_TYPE):
             response = await client.post(f"{BACKEND_URL}/api/analyze", json={"url": url})
         
         if response.status_code != 200:
-            # رسالة الخطأ الذكية لتيك توك
-            if "vt.tiktok.com" in original_url or "vm.tiktok.com" in original_url:
+            # هنا تمت إضافة "/t/" للتعرف على جميع الروابط المختصرة
+            if "vt.tiktok.com" in original_url or "vm.tiktok.com" in original_url or "/t/" in original_url:
                 await msg.edit_text(get_text(context, "error_tiktok_short"), parse_mode="Markdown")
             else:
                 await msg.edit_text(get_text(context, "error_generic"))
