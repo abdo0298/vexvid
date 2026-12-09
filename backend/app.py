@@ -239,11 +239,11 @@ def prune_old_jobs_locked():
 
 def build_format_selector(quality, standard_height, requested_source_height):
     if quality == "best":
-        return "bestvideo+bestaudio/best"
+        return "best[acodec!=none][vcodec!=none]/best"
 
     target_height = requested_source_height or standard_height
     if not target_height:
-        return "bestvideo+bestaudio/best"
+        return "best[acodec!=none][vcodec!=none]/best"
 
     return f"best[height<={target_height}][acodec!=none][vcodec!=none]/bestvideo[height<={target_height}]+bestaudio/best"
 
@@ -292,7 +292,6 @@ def perform_download(job_id, payload):
             "max_filesize": MAX_FILE_SIZE,
             "continuedl": True,
             "progress_hooks": [lambda status: yt_progress_hook(job_id, status)],
-            # --- إضافة جديدة لفتح الروابط المختصرة ---
             "follow_redirect": True,
             "user_agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 16_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.5 Mobile/15E148 Safari/604.1",
         }
@@ -592,4 +591,4 @@ def get_download_file(job_id: str):
         filename=filename,
         media_type="application/octet-stream",
         background=BackgroundTask(finish_file_delivery)
-)
+            )
