@@ -591,4 +591,4 @@ def get_download_file(job_id: str):
         filename=filename,
         media_type="application/octet-stream",
         background=BackgroundTask(finish_file_delivery)
-            )
+        )
