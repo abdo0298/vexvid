@@ -17,10 +17,10 @@ BACKEND_URL = "https://vexvid.onrender.com"
 WELCOME_BANNER_URL = "https://i.ibb.co/q39jb2h1/file-00000000dcfc82108b858ee4a09b6980.png"
 WEBSITE_URL = "https://vexvid.pages.dev/?utm_source=chatgpt.com"
 
-# ⚠️ ضع الرابط الذي نسخته هنا
-GOOGLE_SHEET_URL = "https://script.google.com/macros/s/AKfycbzJu2VIbilST-FnMC7ShRhJNmQCIC23eNMjdCp1Bx1GZC4EX4ff4AegnPe95KDOnGun/exec"
+# ⚠️ تم وضع الرابط الجديد هنا
+GOOGLE_SHEET_URL = "https://script.google.com/macros/s/AKfycbzFAsrIEZbOPoHfox34Lndw1T0BjAIk9ILp8_fhsXmyBzdvzAb9L7MMFdqZHQoJlEwkfA/exec"
 
-# ⚠️ ضع رقمك (ID) هنا لكي يعمل أمر /stats
+# ⚠️ رقمك (ID) لكي يعمل أمر /stats
 ADMIN_ID = 5464176148 
 
 TEXTS = {
@@ -134,7 +134,6 @@ async def get_stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_id = update.effective_user.id
     
-    # تسجيل المستخدم الجديد وإرسال إشعار
     if "has_started" not in context.user_data:
         context.user_data["has_started"] = True
         await log_event(user_id, "new_user", update.effective_user.username or "No Username")
@@ -217,7 +216,6 @@ async def handle_url(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text(get_text(context, "error_url"))
         return
 
-    # تسجيل الطلب
     await log_event(user_id, "download_request", original_url[:50])
 
     url = original_url
