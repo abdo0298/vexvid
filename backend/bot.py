@@ -3,6 +3,7 @@ import asyncio
 import logging
 import threading
 import io
+import datetime
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import Application, CommandHandler, MessageHandler, CallbackQueryHandler, filters, ContextTypes
@@ -15,6 +16,12 @@ BOT_TOKEN = os.environ.get("BOT_TOKEN")
 BACKEND_URL = "https://vexvid.onrender.com"
 WELCOME_BANNER_URL = "https://i.ibb.co/q39jb2h1/file-00000000dcfc82108b858ee4a09b6980.png"
 WEBSITE_URL = "https://vexvid.pages.dev/?utm_source=chatgpt.com"
+
+# ⚠️ ضع الرابط الذي نسخته هنا
+GOOGLE_SHEET_URL = "https://script.google.com/macros/s/AKfycbzJu2VIbilST-FnMC7ShRhJNmQCIC23eNMjdCp1Bx1GZC4EX4ff4AegnPe95KDOnGun/exec"
+
+# ⚠️ ضع رقمك (ID) هنا لكي يعمل أمر /stats
+ADMIN_ID = 5464176148 
 
 TEXTS = {
     "ar": {
@@ -88,7 +95,58 @@ async def delete_last_bot_msg(update, context):
             pass
     context.user_data["last_bot_msg_id"] = None
 
+# دالة لتسجيل الأحداث في Google Sheets
+async def log_event(user_id, action, details=""):
+    try:
+        async with httpx.AsyncClient() as client:
+            await client.post(
+                GOOGLE_SHEET_URL,
+                json={"user_id": user_id, "action": action, "details": details},
+                timeout=10
+            )
+    except Exception as e:
+        logging.error(f"Failed to log to Google Sheets: {e}")
+
+# دالة الإحصائيات (تظهر لك فقط)
+async def get_stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.effective_user.id != ADMIN_ID:
+        await update.message.reply_text("❌ هذا الأمر مخصص للمطور فقط.")
+        return
+    
+    try:
+        async with httpx.AsyncClient() as client:
+            response = await client.post(
+                GOOGLE_SHEET_URL,
+                json={"action": "get_stats"},
+                timeout=10
+            )
+            data = response.json()
+            
+            await update.message.reply_text(
+                f"📊 **إحصائيات VexVid اليوم:**\n\n"
+                f"👥 مستخدمون جدد: {data.get('users', 0)}\n"
+                f"📥 طلبات تحميل: {data.get('downloads', 0)}\n\n"
+                f"📈 **الإجمالي الكلي:** {data.get('total', 0)} حدث مسجل."
+            )
+    except Exception as e:
+        await update.message.reply_text(f"❌ حدث خطأ أثناء جلب الإحصائيات: {e}")
+
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user_id = update.effective_user.id
+    
+    # تسجيل المستخدم الجديد وإرسال إشعار
+    if "has_started" not in context.user_data:
+        context.user_data["has_started"] = True
+        await log_event(user_id, "new_user", update.effective_user.username or "No Username")
+        
+        try:
+            await context.bot.send_message(
+                chat_id=ADMIN_ID,
+                text=f"🔔 **مستخدم جديد دخل البوت!**\nالاسم: {update.effective_user.first_name}\nالمعرف: {user_id}"
+            )
+        except Exception:
+            pass
+
     await delete_last_bot_msg(update, context)
 
     if "lang" not in context.user_data:
@@ -150,6 +208,7 @@ async def set_language(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data["last_bot_msg_id"] = msg.message_id
 
 async def handle_url(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user_id = update.effective_user.id
     await delete_last_bot_msg(update, context)
     await asyncio.sleep(0.5)
 
@@ -157,6 +216,9 @@ async def handle_url(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not original_url.startswith("http"):
         await update.message.reply_text(get_text(context, "error_url"))
         return
+
+    # تسجيل الطلب
+    await log_event(user_id, "download_request", original_url[:50])
 
     url = original_url
     if "tiktok.com" in url:
@@ -173,7 +235,6 @@ async def handle_url(update: Update, context: ContextTypes.DEFAULT_TYPE):
             response = await client.post(f"{BACKEND_URL}/api/analyze", json={"url": url})
         
         if response.status_code != 200:
-            # هنا تمت إضافة "/t/" للتعرف على جميع الروابط المختصرة
             if "vt.tiktok.com" in original_url or "vm.tiktok.com" in original_url or "/t/" in original_url:
                 await msg.edit_text(get_text(context, "error_tiktok_short"), parse_mode="Markdown")
             else:
@@ -321,6 +382,7 @@ def main():
     application.add_handler(CommandHandler("start", start))
     application.add_handler(CommandHandler("lang", lang_command))
     application.add_handler(CommandHandler("web", web_command))
+    application.add_handler(CommandHandler("stats", get_stats)) # أمر الإحصائيات
     application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_url))
     application.add_handler(CallbackQueryHandler(set_language, pattern="^lang_|^change_lang$"))
     application.add_handler(CallbackQueryHandler(handle_quality))
