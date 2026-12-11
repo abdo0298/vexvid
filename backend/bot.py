@@ -4,6 +4,7 @@ import logging
 import threading
 import io
 import datetime
+import json
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import Application, CommandHandler, MessageHandler, CallbackQueryHandler, filters, ContextTypes
@@ -17,9 +18,8 @@ BACKEND_URL = "https://vexvid.onrender.com"
 WELCOME_BANNER_URL = "https://i.ibb.co/q39jb2h1/file-00000000dcfc82108b858ee4a09b6980.png"
 WEBSITE_URL = "https://vexvid.pages.dev/?utm_source=chatgpt.com"
 
-# ⚠️ تم وضع الرابط الجديد هنا
+# ⚠️ الرابط الجديد
 GOOGLE_SHEET_URL = "https://script.google.com/macros/s/AKfycbwOqoPHudvnGafUNJYfCPPi2wqXWMPRzTll3gZdUfqvFJDXkXF5eSulgmF_p_JFX/exec"
-# ⚠️ رقمك (ID) لكي يعمل أمر /stats
 ADMIN_ID = 5464176148 
 
 TEXTS = {
@@ -94,7 +94,6 @@ async def delete_last_bot_msg(update, context):
             pass
     context.user_data["last_bot_msg_id"] = None
 
-# دالة لتسجيل الأحداث في Google Sheets
 async def log_event(user_id, action, details=""):
     try:
         async with httpx.AsyncClient() as client:
@@ -106,7 +105,6 @@ async def log_event(user_id, action, details=""):
     except Exception as e:
         logging.error(f"Failed to log to Google Sheets: {e}")
 
-# دالة الإحصائيات (تظهر لك فقط)
 async def get_stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if update.effective_user.id != ADMIN_ID:
         await update.message.reply_text("❌ هذا الأمر مخصص للمطور فقط.")
@@ -119,7 +117,8 @@ async def get_stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 json={"action": "get_stats"},
                 timeout=10
             )
-            data = response.json()
+            # التعديل هنا
+            data = json.loads(response.text)
             
             await update.message.reply_text(
                 f"📊 **إحصائيات VexVid اليوم:**\n\n"
@@ -379,7 +378,7 @@ def main():
     application.add_handler(CommandHandler("start", start))
     application.add_handler(CommandHandler("lang", lang_command))
     application.add_handler(CommandHandler("web", web_command))
-    application.add_handler(CommandHandler("stats", get_stats)) # أمر الإحصائيات
+    application.add_handler(CommandHandler("stats", get_stats))
     application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_url))
     application.add_handler(CallbackQueryHandler(set_language, pattern="^lang_|^change_lang$"))
     application.add_handler(CallbackQueryHandler(handle_quality))
