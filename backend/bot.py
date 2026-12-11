@@ -18,8 +18,7 @@ WELCOME_BANNER_URL = "https://i.ibb.co/q39jb2h1/file-00000000dcfc82108b858ee4a09
 WEBSITE_URL = "https://vexvid.pages.dev/?utm_source=chatgpt.com"
 
 # ⚠️ تم وضع الرابط الجديد هنا
-GOOGLE_SHEET_URL = "https://script.google.com/macros/s/AKfycbzFAsrIEZbOPoHfox34Lndw1T0BjAIk9ILp8_fhsXmyBzdvzAb9L7MMFdqZHQoJlEwkfA/exec"
-
+GOOGLE_SHEET_URL = "https://script.google.com/macros/s/AKfycbwOqoPHudvnGafUNJYfCPPi2wqXWMPRzTll3gZdUfqvFJDXkXF5eSulgmF_p_JFX/exec"
 # ⚠️ رقمك (ID) لكي يعمل أمر /stats
 ADMIN_ID = 5464176148 
 
