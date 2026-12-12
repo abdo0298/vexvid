@@ -22,6 +22,7 @@ WEBSITE_URL = "https://vexvid.pages.dev/?utm_source=chatgpt.com"
 ADMIN_ID = 5464176148 
 
 STATS_FILE = "user_stats.json"
+DAILY_STATS_FILE = "daily_stats.txt"
 
 def load_stats():
     if os.path.exists(STATS_FILE):
@@ -43,39 +44,27 @@ def update_user_stat(user_id, key):
     save_stats(data)
     return data[user_id_str]
 
-def get_daily_stats():
-    data = load_stats()
+def load_daily_stats():
     today = datetime.date.today().strftime("%Y-%m-%d")
-    total_success = 0
-    total_failed = 0
-    
-    for user_id, stats in data.items():
-        # هنا نعتمد على إحصائيات كل مستخدم، لكن التصفير اليومي يحتاج لتعديل بسيط
-        # لتبسيط الأمر، سنعرض الإجمالي الكلي، ونضيف ملفاً يومياً منفصلاً
-        pass
-    
-    # حل بسيط: نستخدم ملف نصي لحفظ إحصائيات اليوم
-    daily_file = "daily_stats.txt"
-    if os.path.exists(daily_file):
-        with open(daily_file, "r") as f:
+    if os.path.exists(DAILY_STATS_FILE):
+        with open(DAILY_STATS_FILE, "r") as f:
             lines = f.read().splitlines()
-            if lines and lines[0] == today:
+            if len(lines) >= 3 and lines[0] == today:
                 return int(lines[1]), int(lines[2])
     return 0, 0
 
 def update_daily_stats(is_success):
     today = datetime.date.today().strftime("%Y-%m-%d")
-    daily_file = "daily_stats.txt"
-    
-    success, failed = get_daily_stats()
+    success, failed = load_daily_stats()
     
     if is_success:
         success += 1
     else:
         failed += 1
         
-    with open(daily_file, "w") as f:
+    with open(DAILY_STATS_FILE, "w") as f:
         f.write(f"{today}\n{success}\n{failed}")
+    
     return success, failed
 
 TEXTS = {
@@ -155,7 +144,7 @@ async def stats_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text("❌ هذا الأمر مخصص للمطور فقط.")
         return
     
-    success, failed = get_daily_stats()
+    success, failed = load_daily_stats()
     total_users = len(load_stats())
     today = datetime.date.today().strftime("%Y-%m-%d")
     
