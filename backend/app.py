@@ -151,7 +151,7 @@ def get_video_info(url):
             url = f"https://www.tiktok.com/@user/video/{video_id}"
             logger.info(f"Cleaned TikTok URL to: {url}")
     
-    # تنظيف روابط إنستغرام وفيسبوك من المتغيرات الطويلة
+    # تنظيف روابط إنستغرام وفيسبوك
     if "instagram.com" in url or "facebook.com" in url:
         try:
             parsed = urlparse(url)
@@ -294,14 +294,12 @@ def perform_download(job_id, payload):
             "progress_hooks": [lambda status: yt_progress_hook(job_id, status)],
             "follow_redirect": True,
             "user_agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 16_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.5 Mobile/15E148 Safari/604.1",
-        }
-        
-        if not audio_only:
-            options["merge_output_format"] = "mp4"
-            options["postprocessors"] = [
+            "merge_output_format": "mp4",
+            "postprocessors": [
                 {'key': 'FFmpegVideoConvertor', 'preferedformat': 'mp4'},
                 {'key': 'FFmpegExtractAudio', 'preferredcodec': 'aac', 'preferredquality': '192'}
             ]
+        }
 
         with yt_dlp.YoutubeDL(options) as ydl:
             wait_until_resumed(job_id)
@@ -591,4 +589,4 @@ def get_download_file(job_id: str):
         filename=filename,
         media_type="application/octet-stream",
         background=BackgroundTask(finish_file_delivery)
-)
+        )
