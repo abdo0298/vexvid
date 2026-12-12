@@ -143,6 +143,7 @@ def yt_progress_hook(job_id, status):
 
 
 def get_video_info(url):
+    # تنظيف روابط تيك توك المعقدة
     if "tiktok.com" in url:
         match = re.search(r'/v/(\d+)', url)
         if match:
@@ -150,6 +151,7 @@ def get_video_info(url):
             url = f"https://www.tiktok.com/@user/video/{video_id}"
             logger.info(f"Cleaned TikTok URL to: {url}")
     
+    # تنظيف روابط إنستغرام وفيسبوك من المتغيرات الطويلة
     if "instagram.com" in url or "facebook.com" in url:
         try:
             parsed = urlparse(url)
@@ -237,14 +239,13 @@ def prune_old_jobs_locked():
 
 def build_format_selector(quality, standard_height, requested_source_height):
     if quality == "best":
-        # البحث عن فيديو H.264 (متوافق مع كل التطبيقات) أولاً
-        return "best[vcodec^=avc1][acodec!=none]/best"
+        return "best[acodec!=none][vcodec!=none]/best"
 
     target_height = requested_source_height or standard_height
     if not target_height:
-        return "best[vcodec^=avc1][acodec!=none]/best"
+        return "best[acodec!=none][vcodec!=none]/best"
 
-    return f"best[height<={target_height}][vcodec^=avc1][acodec!=none]/best[height<={target_height}]/best"
+    return f"best[height<={target_height}][acodec!=none][vcodec!=none]/bestvideo[height<={target_height}]+bestaudio/best"
 
 
 def perform_download(job_id, payload):
@@ -293,11 +294,14 @@ def perform_download(job_id, payload):
             "progress_hooks": [lambda status: yt_progress_hook(job_id, status)],
             "follow_redirect": True,
             "user_agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 16_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.5 Mobile/15E148 Safari/604.1",
-            "merge_output_format": "mp4",
-            "postprocessors": [
-                {'key': 'FFmpegVideoConvertor', 'preferedformat': 'mp4'}
-            ]
         }
+        
+        if not audio_only:
+            options["merge_output_format"] = "mp4"
+            options["postprocessors"] = [{
+                'key': 'FFmpegVideoConvertor',
+                'preferedformat': 'mp4',
+            }]
 
         with yt_dlp.YoutubeDL(options) as ydl:
             wait_until_resumed(job_id)
