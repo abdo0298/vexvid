@@ -4,7 +4,6 @@ import logging
 import threading
 import io
 import datetime
-import json
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import Application, CommandHandler, MessageHandler, CallbackQueryHandler, filters, ContextTypes
@@ -18,9 +17,21 @@ BACKEND_URL = "https://vexvid.onrender.com"
 WELCOME_BANNER_URL = "https://i.ibb.co/q39jb2h1/file-00000000dcfc82108b858ee4a09b6980.png"
 WEBSITE_URL = "https://vexvid.pages.dev/?utm_source=chatgpt.com"
 
-# ⚠️ الرابط الجديد
-GOOGLE_SHEET_URL = "https://script.google.com/macros/s/AKfycbwOqoPHudvnGafUNJYfCPPi2wqXWMPRzTll3gZdUfqvFJDXkXF5eSulgmF_p_JFX/exec"
+# ⚠️ ضع رقمك (ID) هنا
 ADMIN_ID = 5464176148 
+
+# ملف بسيط لحفظ المستخدمين (لمنع التكرار)
+USERS_FILE = "users.txt"
+
+def load_users():
+    if os.path.exists(USERS_FILE):
+        with open(USERS_FILE, "r") as f:
+            return set(f.read().splitlines())
+    return set()
+
+def save_user(user_id):
+    with open(USERS_FILE, "a") as f:
+        f.write(f"{user_id}\n")
 
 TEXTS = {
     "ar": {
@@ -94,52 +105,18 @@ async def delete_last_bot_msg(update, context):
             pass
     context.user_data["last_bot_msg_id"] = None
 
-async def log_event(user_id, action, details=""):
-    try:
-        async with httpx.AsyncClient() as client:
-            await client.post(
-                GOOGLE_SHEET_URL,
-                json={"user_id": user_id, "action": action, "details": details},
-                timeout=10
-            )
-    except Exception as e:
-        logging.error(f"Failed to log to Google Sheets: {e}")
-
-async def get_stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if update.effective_user.id != ADMIN_ID:
-        await update.message.reply_text("❌ هذا الأمر مخصص للمطور فقط.")
-        return
-    
-    try:
-        async with httpx.AsyncClient() as client:
-            response = await client.post(
-                GOOGLE_SHEET_URL,
-                json={"action": "get_stats"},
-                timeout=10
-            )
-            # التعديل هنا
-            data = json.loads(response.text)
-            
-            await update.message.reply_text(
-                f"📊 **إحصائيات VexVid اليوم:**\n\n"
-                f"👥 مستخدمون جدد: {data.get('users', 0)}\n"
-                f"📥 طلبات تحميل: {data.get('downloads', 0)}\n\n"
-                f"📈 **الإجمالي الكلي:** {data.get('total', 0)} حدث مسجل."
-            )
-    except Exception as e:
-        await update.message.reply_text(f"❌ حدث خطأ أثناء جلب الإحصائيات: {e}")
-
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_id = update.effective_user.id
     
-    if "has_started" not in context.user_data:
-        context.user_data["has_started"] = True
-        await log_event(user_id, "new_user", update.effective_user.username or "No Username")
-        
+    known_users = load_users()
+    if str(user_id) not in known_users:
+        save_user(str(user_id))
         try:
             await context.bot.send_message(
                 chat_id=ADMIN_ID,
-                text=f"🔔 **مستخدم جديد دخل البوت!**\nالاسم: {update.effective_user.first_name}\nالمعرف: {user_id}"
+                text=f"🔔 **مستخدم جديد دخل البوت!**\n"
+                     f"👤 الاسم: {update.effective_user.first_name}\n"
+                     f"🆔 المعرف: {user_id}"
             )
         except Exception:
             pass
@@ -214,8 +191,6 @@ async def handle_url(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text(get_text(context, "error_url"))
         return
 
-    await log_event(user_id, "download_request", original_url[:50])
-
     url = original_url
     if "tiktok.com" in url:
         match = re.search(r'/v/(\d+)', url)
@@ -231,6 +206,16 @@ async def handle_url(update: Update, context: ContextTypes.DEFAULT_TYPE):
             response = await client.post(f"{BACKEND_URL}/api/analyze", json={"url": url})
         
         if response.status_code != 200:
+            try:
+                await context.bot.send_message(
+                    chat_id=ADMIN_ID,
+                    text=f"❌ **فشل تحليل فيديو!**\n"
+                         f"👤 المستخدم: {user_id}\n"
+                         f"🔗 الرابط: {original_url[:50]}"
+                )
+            except Exception:
+                pass
+            
             if "vt.tiktok.com" in original_url or "vm.tiktok.com" in original_url or "/t/" in original_url:
                 await msg.edit_text(get_text(context, "error_tiktok_short"), parse_mode="Markdown")
             else:
@@ -296,6 +281,14 @@ async def handle_quality(update: Update, context: ContextTypes.DEFAULT_TYPE):
             resp = await client.post(f"{BACKEND_URL}/api/download", json=payload)
         
         if resp.status_code != 200:
+            try:
+                await context.bot.send_message(
+                    chat_id=ADMIN_ID,
+                    text=f"❌ **فشل طلب تحميل!**\n"
+                         f"👤 المستخدم: {query.from_user.id}"
+                )
+            except Exception:
+                pass
             await query.edit_message_text(get_text(context, "error_generic"))
             return
         
@@ -318,6 +311,16 @@ async def monitor_job(query, job_id, is_audio, context):
                 size = status_data.get("file_size", 0)
                 size_mb = round(size / (1024*1024), 1)
                 link = f"{BACKEND_URL}/api/download/file/{job_id}"
+
+                try:
+                    await context.bot.send_message(
+                        chat_id=ADMIN_ID,
+                        text=f"✅ **نجاح تحميل فيديو!**\n"
+                             f"👤 المستخدم: {query.from_user.id}\n"
+                             f"📦 الحجم: {size_mb} ميجا"
+                    )
+                except Exception:
+                    pass
 
                 if size_mb <= 49:
                     await query.edit_message_text(get_text(context, "sending"))
@@ -378,7 +381,6 @@ def main():
     application.add_handler(CommandHandler("start", start))
     application.add_handler(CommandHandler("lang", lang_command))
     application.add_handler(CommandHandler("web", web_command))
-    application.add_handler(CommandHandler("stats", get_stats))
     application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_url))
     application.add_handler(CallbackQueryHandler(set_language, pattern="^lang_|^change_lang$"))
     application.add_handler(CallbackQueryHandler(handle_quality))
