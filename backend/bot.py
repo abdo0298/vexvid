@@ -4,6 +4,7 @@ import logging
 import threading
 import io
 import datetime
+import json
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import Application, CommandHandler, MessageHandler, CallbackQueryHandler, filters, ContextTypes
@@ -20,18 +21,62 @@ WEBSITE_URL = "https://vexvid.pages.dev/?utm_source=chatgpt.com"
 # ⚠️ ضع رقمك (ID) هنا
 ADMIN_ID = 5464176148 
 
-# ملف بسيط لحفظ المستخدمين (لمنع التكرار)
-USERS_FILE = "users.txt"
+STATS_FILE = "user_stats.json"
 
-def load_users():
-    if os.path.exists(USERS_FILE):
-        with open(USERS_FILE, "r") as f:
-            return set(f.read().splitlines())
-    return set()
+def load_stats():
+    if os.path.exists(STATS_FILE):
+        with open(STATS_FILE, "r") as f:
+            return json.load(f)
+    return {}
 
-def save_user(user_id):
-    with open(USERS_FILE, "a") as f:
-        f.write(f"{user_id}\n")
+def save_stats(data):
+    with open(STATS_FILE, "w") as f:
+        json.dump(data, f)
+
+def update_user_stat(user_id, key):
+    data = load_stats()
+    user_id_str = str(user_id)
+    if user_id_str not in data:
+        data[user_id_str] = {"success": 0, "failed": 0}
+    
+    data[user_id_str][key] += 1
+    save_stats(data)
+    return data[user_id_str]
+
+def get_daily_stats():
+    data = load_stats()
+    today = datetime.date.today().strftime("%Y-%m-%d")
+    total_success = 0
+    total_failed = 0
+    
+    for user_id, stats in data.items():
+        # هنا نعتمد على إحصائيات كل مستخدم، لكن التصفير اليومي يحتاج لتعديل بسيط
+        # لتبسيط الأمر، سنعرض الإجمالي الكلي، ونضيف ملفاً يومياً منفصلاً
+        pass
+    
+    # حل بسيط: نستخدم ملف نصي لحفظ إحصائيات اليوم
+    daily_file = "daily_stats.txt"
+    if os.path.exists(daily_file):
+        with open(daily_file, "r") as f:
+            lines = f.read().splitlines()
+            if lines and lines[0] == today:
+                return int(lines[1]), int(lines[2])
+    return 0, 0
+
+def update_daily_stats(is_success):
+    today = datetime.date.today().strftime("%Y-%m-%d")
+    daily_file = "daily_stats.txt"
+    
+    success, failed = get_daily_stats()
+    
+    if is_success:
+        success += 1
+    else:
+        failed += 1
+        
+    with open(daily_file, "w") as f:
+        f.write(f"{today}\n{success}\n{failed}")
+    return success, failed
 
 TEXTS = {
     "ar": {
@@ -105,18 +150,41 @@ async def delete_last_bot_msg(update, context):
             pass
     context.user_data["last_bot_msg_id"] = None
 
+async def stats_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.effective_user.id != ADMIN_ID:
+        await update.message.reply_text("❌ هذا الأمر مخصص للمطور فقط.")
+        return
+    
+    success, failed = get_daily_stats()
+    total_users = len(load_stats())
+    today = datetime.date.today().strftime("%Y-%m-%d")
+    
+    await update.message.reply_text(
+        f"📊 **إحصائيات VexVid لليوم ({today}):**\n\n"
+        f"✅ نجاحات: {success}\n"
+        f"❌ فشل: {failed}\n\n"
+        f"👥 إجمالي المستخدمين الكلي: {total_users}\n"
+        f"📈 إجمالي العمليات اليوم: {success + failed}"
+    )
+
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_id = update.effective_user.id
     
-    known_users = load_users()
-    if str(user_id) not in known_users:
-        save_user(str(user_id))
+    data = load_stats()
+    is_new_user = str(user_id) not in data
+    
+    if is_new_user:
+        data[str(user_id)] = {"success": 0, "failed": 0}
+        save_stats(data)
+        
         try:
+            total_users = len(data)
             await context.bot.send_message(
                 chat_id=ADMIN_ID,
                 text=f"🔔 **مستخدم جديد دخل البوت!**\n"
                      f"👤 الاسم: {update.effective_user.first_name}\n"
-                     f"🆔 المعرف: {user_id}"
+                     f"🆔 المعرف: {user_id}\n"
+                     f"📊 الإجمالي الكلي: {total_users} مستخدم."
             )
         except Exception:
             pass
@@ -206,12 +274,14 @@ async def handle_url(update: Update, context: ContextTypes.DEFAULT_TYPE):
             response = await client.post(f"{BACKEND_URL}/api/analyze", json={"url": url})
         
         if response.status_code != 200:
+            success_count, failed_count = update_daily_stats(False)
             try:
                 await context.bot.send_message(
                     chat_id=ADMIN_ID,
                     text=f"❌ **فشل تحليل فيديو!**\n"
                          f"👤 المستخدم: {user_id}\n"
-                         f"🔗 الرابط: {original_url[:50]}"
+                         f"🔗 الرابط: {original_url[:50]}\n"
+                         f"📊 اليوم: {success_count} نجاح، {failed_count} فشل."
                 )
             except Exception:
                 pass
@@ -281,11 +351,13 @@ async def handle_quality(update: Update, context: ContextTypes.DEFAULT_TYPE):
             resp = await client.post(f"{BACKEND_URL}/api/download", json=payload)
         
         if resp.status_code != 200:
+            success_count, failed_count = update_daily_stats(False)
             try:
                 await context.bot.send_message(
                     chat_id=ADMIN_ID,
                     text=f"❌ **فشل طلب تحميل!**\n"
-                         f"👤 المستخدم: {query.from_user.id}"
+                         f"👤 المستخدم: {query.from_user.id}\n"
+                         f"📊 اليوم: {success_count} نجاح، {failed_count} فشل."
                 )
             except Exception:
                 pass
@@ -312,12 +384,14 @@ async def monitor_job(query, job_id, is_audio, context):
                 size_mb = round(size / (1024*1024), 1)
                 link = f"{BACKEND_URL}/api/download/file/{job_id}"
 
+                success_count, failed_count = update_daily_stats(True)
                 try:
                     await context.bot.send_message(
                         chat_id=ADMIN_ID,
                         text=f"✅ **نجاح تحميل فيديو!**\n"
                              f"👤 المستخدم: {query.from_user.id}\n"
-                             f"📦 الحجم: {size_mb} ميجا"
+                             f"📦 الحجم: {size_mb} ميجا\n"
+                             f"📊 اليوم: {success_count} نجاح، {failed_count} فشل."
                     )
                 except Exception:
                     pass
@@ -358,6 +432,7 @@ async def monitor_job(query, job_id, is_audio, context):
                     )
                 return
             elif status == "failed":
+                success_count, failed_count = update_daily_stats(False)
                 await query.edit_message_text(get_text(context, "error_generic"))
                 return
         except Exception:
@@ -381,6 +456,7 @@ def main():
     application.add_handler(CommandHandler("start", start))
     application.add_handler(CommandHandler("lang", lang_command))
     application.add_handler(CommandHandler("web", web_command))
+    application.add_handler(CommandHandler("stats", stats_command))
     application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_url))
     application.add_handler(CallbackQueryHandler(set_language, pattern="^lang_|^change_lang$"))
     application.add_handler(CallbackQueryHandler(handle_quality))
