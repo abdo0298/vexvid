@@ -298,10 +298,10 @@ def perform_download(job_id, payload):
         
         if not audio_only:
             options["merge_output_format"] = "mp4"
-            options["postprocessors"] = [{
-                'key': 'FFmpegVideoConvertor',
-                'preferedformat': 'mp4',
-            }]
+            options["postprocessors"] = [
+                {'key': 'FFmpegVideoConvertor', 'preferedformat': 'mp4'},
+                {'key': 'FFmpegExtractAudio', 'preferredcodec': 'aac', 'preferredquality': '192'}
+            ]
 
         with yt_dlp.YoutubeDL(options) as ydl:
             wait_until_resumed(job_id)
@@ -591,4 +591,4 @@ def get_download_file(job_id: str):
         filename=filename,
         media_type="application/octet-stream",
         background=BackgroundTask(finish_file_delivery)
-        )
+)
