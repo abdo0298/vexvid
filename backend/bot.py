@@ -1,594 +1,459 @@
-from fastapi import FastAPI, HTTPException, Request
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
-from starlette.background import BackgroundTask
-from pydantic import BaseModel, Field
-from urllib.parse import urlparse
-from collections import defaultdict, deque
-from threading import Lock, Thread, Condition, Event
-from typing import Optional
-import yt_dlp
 import os
-import shutil
-import tempfile
-import glob
-import time
+import asyncio
 import logging
-import uuid
+import threading
+import io
+import datetime
+import json
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
+from telegram.ext import Application, CommandHandler, MessageHandler, CallbackQueryHandler, filters, ContextTypes
+import httpx
 import re
 
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger("vexvid")
+logging.basicConfig(format='%(asctime)s - %(name)s - %(levelname)s - %(message)s', level=logging.INFO)
 
-app = FastAPI(title="VexVid API", description="Shared video processing engine", version="1.1.0")
+BOT_TOKEN = os.environ.get("BOT_TOKEN")
+BACKEND_URL = "https://vexvid.onrender.com"
+WELCOME_BANNER_URL = "https://i.ibb.co/q39jb2h1/file-00000000dcfc82108b858ee4a09b6980.png"
+WEBSITE_URL = "https://vexvid.pages.dev/?utm_source=chatgpt.com"
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["https://vexvid.pages.dev"],
-    allow_credentials=False,
-    allow_methods=["GET", "POST", "OPTIONS"],
-    allow_headers=["Content-Type"],
-    expose_headers=["Content-Length", "Content-Disposition"]
-)
+# ⚠️ ضع رقمك (ID) هنا
+ADMIN_ID = 5464176148 
 
-PLATFORMS = {
-    "instagram.com": "Instagram",
-    "facebook.com": "Facebook",
-    "fb.watch": "Facebook",
-    "tiktok.com": "TikTok",
-    "x.com": "X",
-    "twitter.com": "X",
-    "pinterest.com": "Pinterest",
-    "pin.it": "Pinterest",
-    "youtube.com": "YouTube",
-    "youtu.be": "YouTube",
-    "m.youtube.com": "YouTube"
+STATS_FILE = "user_stats.json"
+DAILY_STATS_FILE = "daily_stats.txt"
+
+def load_stats():
+    if os.path.exists(STATS_FILE):
+        with open(STATS_FILE, "r") as f:
+            return json.load(f)
+    return {}
+
+def save_stats(data):
+    with open(STATS_FILE, "w") as f:
+        json.dump(data, f)
+
+def update_user_stat(user_id, key):
+    data = load_stats()
+    user_id_str = str(user_id)
+    if user_id_str not in data:
+        data[user_id_str] = {"success": 0, "failed": 0}
+    
+    data[user_id_str][key] += 1
+    save_stats(data)
+    return data[user_id_str]
+
+def load_daily_stats():
+    today = datetime.date.today().strftime("%Y-%m-%d")
+    if os.path.exists(DAILY_STATS_FILE):
+        with open(DAILY_STATS_FILE, "r") as f:
+            lines = f.read().splitlines()
+            if len(lines) >= 3 and lines[0] == today:
+                return int(lines[1]), int(lines[2])
+    return 0, 0
+
+def update_daily_stats(is_success):
+    today = datetime.date.today().strftime("%Y-%m-%d")
+    success, failed = load_daily_stats()
+    
+    if is_success:
+        success += 1
+    else:
+        failed += 1
+        
+    with open(DAILY_STATS_FILE, "w") as f:
+        f.write(f"{today}\n{success}\n{failed}")
+    
+    return success, failed
+
+TEXTS = {
+    "ar": {
+        "welcome": "👋 **أهلاً بك في VexVid!**\n\nأنا بوتك السريع لتحميل الفيديوهات بدون علامة مائية من:\n🎵 تيك توك | 📘 فيسبوك | 📸 إنستغرام | 🐦 تويتر | 📌 بينترست\n\n**⚙️ ما الذي أستطيع فعله؟**\nتحميل الفيديو بالجودة التي تريدها، أو تنزيل الصوت فقط (MP3).\n\n⚠️ **ملاحظة هامة:**\nالحد الأقصى لحجم الفيديو هو **200 ميجابايت**.\nإذا كان الفيديو أكبر من 50 ميجابايت، سأرسل لك رابطاً مباشراً.\n\n🚀 **أرسل لي رابط الفيديو الآن للبدء!**",
+        "start_prompt": "📥 **أرسل لي رابط الفيديو الذي ترغب في تنزيله الآن.**",
+        "lang_changed": "✅ **تم تغيير اللغة إلى العربية بنجاح.**\nأرسل رابط الفيديو للبدء.",
+        "analyzing": "🔍 جاري تحليل الفيديو...",
+        "choose_quality": "اختر الجودة التي تريدها:",
+        "processing": "⏳ جاري تجهيز الملف...",
+        "sending": "✅ جاري إرسال الملف...",
+        "here_is_video": "🎬 تفضل الفيديو الخاص بك.",
+        "here_is_audio": "🎵 تفضل ملف الصوت الخاص بك.",
+        "ready": "✅ **جاهز!**\n📦 الحجم: {} ميجا\n\nاضغط على الرابط للتحميل:\n{}",
+        "error_url": "❌ عذراً، أرسل رابط فيديو صحيح يبدأ بـ http.",
+        "error_size": "❌ عذراً، حجم الفيديو يتجاوز 200 ميجابايت.",
+        "error_generic": "❌ حدث خطأ. تأكد من الرابط أو حاول لاحقاً.",
+        "error_tiktok_short": "❌ عذراً، هذا الرابط المختصر محمي من تيك توك.\n\n💡 **كيف تحصل على الرابط الصحيح؟**\nافتح الفيديو في تطبيق تيك توك، واضغط على (مشاركة) ثم (نسخ الرابط)، وأرسل الرابط الطويل الذي يبدأ بـ `www.tiktok.com/@...`",
+        "video_btn": "🎬 فيديو {} (~{}MB)",
+        "audio_btn": "🎵 صوت فقط (MP3)",
+        "website_msg": "🌐 **زيارة الموقع**\n\nاضغط على الزر أدناه للانتقال إلى موقعنا الرسمي وتجربة مميزة:",
+        "visit_btn": "🌐 زيارة VexVid",
+        "choose_lang": "👋 Choose your language | اختر لغتك"
+    },
+    "en": {
+        "welcome": "👋 **Welcome to VexVid!**\n\nI am your fast bot to download videos without watermarks from:\n🎵 TikTok | 📘 Facebook | 📸 Instagram | 🐦 Twitter | 📌 Pinterest\n\n**⚙️ What can I do?**\nDownload videos in your preferred quality, or extract audio (MP3).\n\n⚠️ **Important Note:**\nMaximum video size is **200 MB**.\nIf the video is larger than 50 MB, I will send you a direct link.\n\n🚀 **Send me the video link now to start!**",
+        "start_prompt": "📥 **Send me the video link you want to download now.**",
+        "lang_changed": "✅ **Language changed to English successfully.**\nSend a video link to start.",
+        "analyzing": "🔍 Analyzing video...",
+        "choose_quality": "Choose the quality you want:",
+        "processing": "⏳ Preparing file...",
+        "sending": "✅ Sending file...",
+        "here_is_video": "🎬 Here is your video.",
+        "here_is_audio": "🎵 Here is your audio file.",
+        "ready": "✅ **Ready!**\n📦 Size: {}MB\n\nClick the link to download:\n{}",
+        "error_url": "❌ Sorry, please send a valid video link starting with http.",
+        "error_size": "❌ Sorry, the video exceeds 200 MB.",
+        "error_generic": "❌ An error occurred. Check the link or try again later.",
+        "error_tiktok_short": "❌ Sorry, this short link is protected by TikTok.\n\n💡 **How to get the correct link?**\nOpen the video in the TikTok app, click (Share) then (Copy link), and send the long link starting with `www.tiktok.com/@...`",
+        "video_btn": "🎬 Video {} (~{}MB)",
+        "audio_btn": "🎵 Audio only (MP3)",
+        "website_msg": "🌐 **Visit Website**\n\nClick the button below to visit our official website:",
+        "visit_btn": "🌐 Visit VexVid",
+        "choose_lang": "👋 Choose your language | اختر لغتك"
+    }
 }
 
-MAX_FILE_SIZE = 200 * 1024 * 1024
-STANDARD_QUALITIES = [2160, 1440, 1080, 720, 480, 360, 240]
-request_history = defaultdict(deque)
-rate_lock = Lock()
+def get_text(context, key, *args):
+    lang = context.user_data.get("lang", "ar")
+    text = TEXTS[lang].get(key, TEXTS[lang].get(key, ""))
+    if args:
+        return text.format(*args)
+    return text
 
-MAX_CONCURRENT_DOWNLOADS = 2
-JOB_TTL_SECONDS = 30 * 60
-jobs = {}
-pending_jobs = deque()
-jobs_lock = Lock()
-jobs_condition = Condition(jobs_lock)
-workers_started = False
+def get_web_btn(context):
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton(get_text(context, "visit_btn"), url=WEBSITE_URL)]
+    ])
 
+def get_lang_btn():
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("🇬🇧 English", callback_data="lang_en")],
+        [InlineKeyboardButton("🇸🇦 العربية", callback_data="lang_ar")]
+    ])
 
-def check_rate_limit(ip, action):
-    limits = {"analyze": (100, 60), "download": (30, 60)}
-    maximum, period = limits[action]
-    now = time.time()
+async def delete_last_bot_msg(update, context):
+    msg_id = context.user_data.get("last_bot_msg_id")
+    if msg_id:
+        try:
+            await context.bot.delete_message(chat_id=update.effective_chat.id, message_id=msg_id)
+        except Exception:
+            pass
+    context.user_data["last_bot_msg_id"] = None
 
-    with rate_lock:
-        history = request_history[(ip, action)]
-        while history and now - history[0] > period:
-            history.popleft()
-        if len(history) >= maximum:
-            raise HTTPException(status_code=429, detail="Too many requests. Please wait and try again.")
-        history.append(now)
+async def stats_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.effective_user.id != ADMIN_ID:
+        await update.message.reply_text("❌ هذا الأمر مخصص للمطور فقط.")
+        return
+    
+    success, failed = load_daily_stats()
+    total_users = len(load_stats())
+    today = datetime.date.today().strftime("%Y-%m-%d")
+    
+    await update.message.reply_text(
+        f"📊 **إحصائيات VexVid لليوم ({today}):**\n\n"
+        f"✅ نجاحات: {success}\n"
+        f"❌ فشل: {failed}\n\n"
+        f"👥 إجمالي المستخدمين الكلي: {total_users}\n"
+        f"📈 إجمالي العمليات اليوم: {success + failed}"
+    )
 
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user_id = update.effective_user.id
+    
+    data = load_stats()
+    is_new_user = str(user_id) not in data
+    
+    if is_new_user:
+        data[str(user_id)] = {"success": 0, "failed": 0}
+        save_stats(data)
+        
+        try:
+            total_users = len(data)
+            await context.bot.send_message(
+                chat_id=ADMIN_ID,
+                text=f"🔔 **مستخدم جديد دخل البوت!**\n"
+                     f"👤 الاسم: {update.effective_user.first_name}\n"
+                     f"🆔 المعرف: {user_id}\n"
+                     f"📊 الإجمالي الكلي: {total_users} مستخدم."
+            )
+        except Exception:
+            pass
 
-def get_client_ip(request):
-    return request.client.host if request.client else "unknown"
+    await delete_last_bot_msg(update, context)
 
+    if "lang" not in context.user_data:
+        msg = await update.message.reply_photo(
+            photo=WELCOME_BANNER_URL,
+            caption=get_text(context, "choose_lang"),
+            reply_markup=get_lang_btn()
+        )
+        context.user_data["last_bot_msg_id"] = msg.message_id
+        return
 
-def detect_platform(url):
+    msg = await update.message.reply_text(
+        get_text(context, "start_prompt"),
+        parse_mode="Markdown"
+    )
+    context.user_data["last_bot_msg_id"] = msg.message_id
+
+async def lang_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await delete_last_bot_msg(update, context)
+    msg = await update.message.reply_text(
+        "👋 Choose your language | اختر لغتك",
+        reply_markup=get_lang_btn()
+    )
+    context.user_data["last_bot_msg_id"] = msg.message_id
+
+async def web_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await delete_last_bot_msg(update, context)
+    await update.message.reply_text(
+        get_text(context, "website_msg"),
+        reply_markup=get_web_btn(context),
+        parse_mode="Markdown"
+    )
+
+async def set_language(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+    
+    lang = query.data.split("_")[1]
+    context.user_data["lang"] = lang
+    
     try:
-        parsed = urlparse(url)
-        host = (parsed.hostname or "").lower()
-        if parsed.scheme != "https" or not host or parsed.username or parsed.password:
-            return None
-        if parsed.port not in (None, 443) or not parsed.path:
-            return None
-        for domain, name in PLATFORMS.items():
-            if host == domain or host.endswith("." + domain):
-                return name
+        await query.message.delete()
     except Exception:
-        return None
-    return None
+        pass
 
+    if "has_seen_welcome" not in context.user_data:
+        context.user_data["has_seen_welcome"] = True
+        msg = await query.message.reply_photo(
+            photo=WELCOME_BANNER_URL,
+            caption=TEXTS[lang]["welcome"],
+            parse_mode="Markdown"
+        )
+    else:
+        msg = await query.message.reply_text(
+            get_text(context, "lang_changed"),
+            parse_mode="Markdown"
+        )
+    
+    context.user_data["last_bot_msg_id"] = msg.message_id
 
-def validate_url(url):
-    if not url or len(url) > 2048:
-        raise HTTPException(status_code=400, detail="Invalid URL")
-    platform = detect_platform(url)
-    if not platform:
-        raise HTTPException(status_code=400, detail="Unsupported or invalid URL")
-    return platform
+async def handle_url(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user_id = update.effective_user.id
+    await delete_last_bot_msg(update, context)
+    await asyncio.sleep(0.5)
 
+    original_url = update.message.text.strip()
+    if not original_url.startswith("http"):
+        await update.message.reply_text(get_text(context, "error_url"))
+        return
 
-class AnalyzeRequest(BaseModel):
-    url: str = Field(min_length=10, max_length=2048)
-
-
-class DownloadRequest(BaseModel):
-    url: str = Field(min_length=10, max_length=2048)
-    quality: str = Field(default="best", max_length=10)
-    source_height: Optional[int] = Field(default=None, ge=200, le=10000)
-    audio_only: bool = False
-
-
-class DownloadControlRequest(BaseModel):
-    action: str = Field(min_length=4, max_length=8)
-
-
-class DownloadCancelled(Exception):
-    pass
-
-
-def wait_until_resumed(job_id):
-    with jobs_condition:
-        job = jobs.get(job_id)
-        if not job:
-            raise DownloadCancelled()
-        resume_event = job["resume_event"]
-        cancel_event = job["cancel_event"]
-
-    while not resume_event.wait(0.25):
-        if cancel_event.is_set():
-            raise DownloadCancelled()
-
-    if cancel_event.is_set():
-        raise DownloadCancelled()
-
-
-def yt_progress_hook(job_id, status):
-    if status.get("status") == "downloading":
-        wait_until_resumed(job_id)
-
-
-def get_video_info(url):
-    # تنظيف روابط تيك توك المعقدة
+    url = original_url
     if "tiktok.com" in url:
         match = re.search(r'/v/(\d+)', url)
         if match:
             video_id = match.group(1)
             url = f"https://www.tiktok.com/@user/video/{video_id}"
-            logger.info(f"Cleaned TikTok URL to: {url}")
+            logging.info(f"Bot cleaned TikTok URL to: {url}")
+
+    msg = await update.message.reply_text(get_text(context, "analyzing"))
     
-    # تنظيف روابط إنستغرام وفيسبوك من المتغيرات الطويلة
-    if "instagram.com" in url or "facebook.com" in url:
-        try:
-            parsed = urlparse(url)
-            url = f"{parsed.scheme}://{parsed.netloc}{parsed.path}"
-            logger.info(f"Cleaned URL to: {url}")
-        except Exception:
-            pass
-
-    options = {
-        "quiet": True,
-        "no_warnings": True,
-        "skip_download": True,
-        "noplaylist": True,
-        "socket_timeout": 20,
-        "user_agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 16_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.5 Mobile/15E148 Safari/604.1",
-        "extractor_args": {
-            "youtube": {
-                "player_client": ["android", "web"]
-            }
-        }
-    }
-    with yt_dlp.YoutubeDL(options) as ydl:
-        return ydl.extract_info(url, download=False)
-
-
-def get_quality_map(info):
-    available_heights = set()
-    for item in info.get("formats", []):
-        if item.get("vcodec") == "none":
-            continue
-        height = item.get("height")
-        if isinstance(height, int) and height >= 200:
-            available_heights.add(height)
-
-    quality_map = {}
-    for actual_height in available_heights:
-        standard = min(STANDARD_QUALITIES, key=lambda value: (abs(value - actual_height), -value))
-        current = quality_map.get(standard)
-        if current is None or abs(actual_height - standard) < abs(current - standard):
-            quality_map[standard] = actual_height
-    return quality_map
-
-
-def get_quality_size(info, actual_height):
-    sizes = []
-    for item in info.get("formats", []):
-        if item.get("vcodec") == "none" or item.get("height") != actual_height:
-            continue
-        size = item.get("filesize") or item.get("filesize_approx")
-        if isinstance(size, (int, float)) and size > 0:
-            sizes.append(int(size))
-    if sizes:
-        return max(sizes)
-
-    fallback = info.get("filesize") or info.get("filesize_approx")
-    if isinstance(fallback, (int, float)) and fallback > 0:
-        return int(fallback)
-    return None
-
-
-def format_quality_list(info, quality_map):
-    return [
-        {
-            "value": str(standard),
-            "label": f"{standard}p",
-            "source_height": actual,
-            "size_bytes": get_quality_size(info, actual)
-        }
-        for standard, actual in sorted(quality_map.items(), reverse=True)
-    ]
-
-
-def prune_old_jobs_locked():
-    now = time.time()
-    expired_ids = [
-        job_id for job_id, job in jobs.items()
-        if job["state"] in ("ready", "failed", "cancelled")
-        and now - job["updated_at"] > JOB_TTL_SECONDS
-    ]
-    for job_id in expired_ids:
-        job = jobs.pop(job_id, None)
-        if job and job.get("temp_dir"):
-            shutil.rmtree(job["temp_dir"], ignore_errors=True)
-
-
-def build_format_selector(quality, standard_height, requested_source_height):
-    if quality == "best":
-        return "best[acodec!=none][vcodec!=none]/best"
-
-    target_height = requested_source_height or standard_height
-    if not target_height:
-        return "best[acodec!=none][vcodec!=none]/best"
-
-    return f"best[height<={target_height}][acodec!=none][vcodec!=none]/bestvideo[height<={target_height}]+bestaudio/best"
-
-
-def perform_download(job_id, payload):
-    temp_dir = None
     try:
-        wait_until_resumed(job_id)
-        url = payload["url"]
-        audio_only = payload.get("audio_only", False)
-        quality = payload["quality"]
-        standard_height = payload["standard_height"]
-        requested_source_height = payload["source_height"]
-
-        if audio_only:
-            format_selector = "bestaudio/best"
-        else:
-            info = get_video_info(url)
-            if not info:
-                raise Exception("Video information unavailable")
-            if quality == "best":
-                format_selector = build_format_selector(quality, standard_height, requested_source_height)
-            else:
-                quality_map = get_quality_map(info)
-                actual_height = requested_source_height or quality_map.get(standard_height) or standard_height
-                logger.info("Job %s requested quality: %sp; using flexible selector", job_id, actual_height)
-                format_selector = build_format_selector(quality, standard_height, actual_height)
-
-        with jobs_condition:
-            job = jobs.get(job_id)
-            if not job:
-                raise DownloadCancelled()
-            if job["cancel_event"].is_set():
-                raise DownloadCancelled()
-            if job["state"] != "paused":
-                job["state"] = "processing"
-
-        temp_dir = tempfile.mkdtemp(prefix="vexvid_")
-        options = {
-            "format": format_selector,
-            "outtmpl": os.path.join(temp_dir, "%(title).80s.%(ext)s"),
-            "quiet": True,
-            "no_warnings": True,
-            "noplaylist": True,
-            "socket_timeout": 30,
-            "max_filesize": MAX_FILE_SIZE,
-            "continuedl": True,
-            "progress_hooks": [lambda status: yt_progress_hook(job_id, status)],
-            "follow_redirect": True,
-            "user_agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 16_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.5 Mobile/15E148 Safari/604.1",
-        }
+        async with httpx.AsyncClient(timeout=40) as client:
+            response = await client.post(f"{BACKEND_URL}/api/analyze", json={"url": url})
         
-        if not audio_only:
-            options["merge_output_format"] = "mp4"
-            options["postprocessors"] = [
-                {'key': 'FFmpegVideoConvertor', 'preferedformat': 'mp4'},
-                {'key': 'FFmpegExtractAudio', 'preferredcodec': 'aac', 'preferredquality': '192'}
-            ]
-
-        with yt_dlp.YoutubeDL(options) as ydl:
-            wait_until_resumed(job_id)
-            ydl.extract_info(url, download=True)
-
-        wait_until_resumed(job_id)
-        files = [
-            path for path in glob.glob(os.path.join(temp_dir, "*"))
-            if os.path.isfile(path) and not path.endswith((".part", ".ytdl"))
-        ]
-        if not files:
-            raise Exception("Downloaded file not found")
-
-        filepath = max(files, key=os.path.getsize)
-        file_size = os.path.getsize(filepath)
-        if file_size == 0 or file_size > MAX_FILE_SIZE:
-            raise Exception("Invalid downloaded file size")
-
-        with jobs_condition:
-            job = jobs.get(job_id)
-            if not job or job["cancel_event"].is_set():
-                raise DownloadCancelled()
-            job["state"] = "ready"
-            job["filepath"] = filepath
-            job["filename"] = os.path.basename(filepath)
-            job["file_size"] = file_size
-            job["temp_dir"] = temp_dir
-            job["updated_at"] = time.time()
-            jobs_condition.notify_all()
-
-        logger.info("Job %s is ready (%s bytes)", job_id, file_size)
-
-    except DownloadCancelled:
-        if temp_dir:
-            shutil.rmtree(temp_dir, ignore_errors=True)
-        with jobs_condition:
-            job = jobs.get(job_id)
-            if job:
-                job["state"] = "cancelled"
-                job["temp_dir"] = None
-                job["updated_at"] = time.time()
-                jobs_condition.notify_all()
-        logger.info("Job %s was cancelled", job_id)
-
-    except Exception as exc:
-        logger.exception("Download job %s failed", job_id)
-        if temp_dir:
-            shutil.rmtree(temp_dir, ignore_errors=True)
-        detail = exc.detail if isinstance(exc, HTTPException) else "Download failed. Please try another video or quality."
-        with jobs_condition:
-            job = jobs.get(job_id)
-            if job:
-                if job["cancel_event"].is_set():
-                    job["state"] = "cancelled"
-                else:
-                    job["state"] = "failed"
-                    job["error"] = detail
-                job["updated_at"] = time.time()
-                jobs_condition.notify_all()
-
-
-def download_worker():
-    while True:
-        with jobs_condition:
-            while not pending_jobs:
-                jobs_condition.wait()
-            job_id = pending_jobs.popleft()
-            job = jobs.get(job_id)
-            if not job:
-                continue
-            if job["cancel_event"].is_set():
-                job["state"] = "cancelled"
-                job["updated_at"] = time.time()
-                continue
-            if job["state"] != "paused":
-                job["state"] = "processing"
-            job["updated_at"] = time.time()
-            payload = dict(job["payload"])
-        perform_download(job_id, payload)
-
-
-def start_download_workers():
-    global workers_started
-    with jobs_condition:
-        if workers_started:
+        if response.status_code != 200:
+            success_count, failed_count = update_daily_stats(False)
+            try:
+                await context.bot.send_message(
+                    chat_id=ADMIN_ID,
+                    text=f"❌ **فشل تحليل فيديو!**\n"
+                         f"👤 المستخدم: {user_id}\n"
+                         f"🔗 الرابط: {original_url[:50]}\n"
+                         f"📊 اليوم: {success_count} نجاح، {failed_count} فشل."
+                )
+            except Exception:
+                pass
+            
+            if "vt.tiktok.com" in original_url or "vm.tiktok.com" in original_url or "/t/" in original_url:
+                await msg.edit_text(get_text(context, "error_tiktok_short"), parse_mode="Markdown")
+            else:
+                await msg.edit_text(get_text(context, "error_generic"))
             return
-        workers_started = True
-        for index in range(MAX_CONCURRENT_DOWNLOADS):
-            thread = Thread(
-                target=download_worker,
-                name=f"vexvid-download-{index + 1}",
-                daemon=True
-            )
-            thread.start()
-    logger.info("VexVid download queue started with %s workers", MAX_CONCURRENT_DOWNLOADS)
+        
+        data = response.json()
+        
+        original_size = data.get("filesize") or data.get("filesize_approx") or 0
+        if original_size > 200 * 1024 * 1024:
+            await msg.edit_text(get_text(context, "error_size"))
+            return
 
-
-@app.on_event("startup")
-def on_startup():
-    start_download_workers()
-
-
-@app.get("/")
-def home():
-    return {"name": "VexVid API", "status": "running", "version": "1.0.1"}
-
-
-@app.get("/health")
-def health():
-    return {"status": "healthy", "download_workers": MAX_CONCURRENT_DOWNLOADS}
-
-
-@app.post("/api/analyze")
-def analyze_video(request: AnalyzeRequest, http_request: Request):
-    check_rate_limit(get_client_ip(http_request), "analyze")
-    url = request.url.strip()
-    platform = validate_url(url)
-
-    try:
-        info = get_video_info(url)
-        if not info:
-            raise Exception("Video information unavailable")
-        quality_map = get_quality_map(info)
-        return {
-            "success": True,
-            "platform": platform,
-            "title": info.get("title"),
-            "thumbnail": info.get("thumbnail"),
-            "duration": info.get("duration"),
-            "filesize": info.get("filesize") or info.get("filesize_approx"),
-            "available_qualities": format_quality_list(info, quality_map)
-        }
-    except HTTPException:
-        raise
-    except Exception:
-        logger.exception("Video analysis failed")
-        raise HTTPException(status_code=422, detail="Could not analyze this video. Please try another link.")
-
-
-@app.post("/api/download")
-def create_download_job(request: DownloadRequest, http_request: Request):
-    check_rate_limit(get_client_ip(http_request), "download")
-    url = request.url.strip()
-    validate_url(url)
-    quality = request.quality.strip().lower()
-
-    if quality != "best":
-        try:
-            standard_height = int(quality)
-            if standard_height not in STANDARD_QUALITIES:
-                raise ValueError()
-        except ValueError:
-            raise HTTPException(status_code=400, detail="Invalid video quality")
-    else:
-        standard_height = None
-
-    if not request.audio_only and request.source_height is not None and standard_height is None:
-        raise HTTPException(
-            status_code=400,
-            detail="A standard quality must be provided with source_height."
+        context.user_data["url"] = url
+        
+        keyboard = []
+        for q in data.get("available_qualities", []):
+            size_mb = round(q['size_bytes'] / (1024*1024), 1) if q.get('size_bytes') else "?"
+            btn_text = get_text(context, "video_btn", q['label'], size_mb)
+            callback_data = f"dl_v_{q['value']}_{q['source_height']}"
+            keyboard.append([InlineKeyboardButton(btn_text, callback_data=callback_data)])
+        
+        keyboard.append([InlineKeyboardButton(get_text(context, "audio_btn"), callback_data="dl_a_0_0")])
+        
+        title = data.get("title", "الفيديو")[:50]
+        await msg.edit_text(
+            f"📹 **{title}**\n\n{get_text(context, 'choose_quality')}",
+            reply_markup=InlineKeyboardMarkup(keyboard),
+            parse_mode="Markdown"
         )
+    except Exception as e:
+        logging.error(f"Error: {e}")
+        await msg.edit_text(get_text(context, "error_generic"))
 
-    if request.audio_only:
-        standard_height = None
+async def handle_quality(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+    
+    if "lang" not in context.user_data:
+        context.user_data["lang"] = "ar"
 
-    start_download_workers()
-    job_id = uuid.uuid4().hex
+    data_parts = query.data.split("_")
+    is_audio = data_parts[1] == "a"
+    quality = data_parts[2]
+    source_height = int(data_parts[3])
+    
+    url = context.user_data.get("url")
+    if not url:
+        await query.edit_message_text(get_text(context, "error_generic"))
+        return
+    
+    await query.edit_message_text(get_text(context, "processing"))
+    
     payload = {
         "url": url,
-        "quality": quality,
-        "standard_height": standard_height,
-        "source_height": request.source_height,
-        "audio_only": request.audio_only
+        "quality": quality if not is_audio else "best",
+        "source_height": source_height if source_height != 0 else None,
+        "audio_only": is_audio
     }
+    
+    try:
+        async with httpx.AsyncClient(timeout=30) as client:
+            resp = await client.post(f"{BACKEND_URL}/api/download", json=payload)
+        
+        if resp.status_code != 200:
+            success_count, failed_count = update_daily_stats(False)
+            try:
+                await context.bot.send_message(
+                    chat_id=ADMIN_ID,
+                    text=f"❌ **فشل طلب تحميل!**\n"
+                         f"👤 المستخدم: {query.from_user.id}\n"
+                         f"📊 اليوم: {success_count} نجاح، {failed_count} فشل."
+                )
+            except Exception:
+                pass
+            await query.edit_message_text(get_text(context, "error_generic"))
+            return
+        
+        job_id = resp.json()["job_id"]
+        await monitor_job(query, job_id, is_audio, context)
+    except Exception as e:
+        await query.edit_message_text(get_text(context, "error_generic"))
 
-    with jobs_condition:
-        prune_old_jobs_locked()
-        jobs[job_id] = {
-            "state": "queued",
-            "payload": payload,
-            "created_at": time.time(),
-            "updated_at": time.time(),
-            "filepath": None,
-            "filename": None,
-            "file_size": None,
-            "temp_dir": None,
-            "error": None,
-            "resume_event": Event(),
-            "cancel_event": Event()
-        }
-        jobs[job_id]["resume_event"].set()
-        pending_jobs.append(job_id)
-        jobs_condition.notify()
+async def monitor_job(query, job_id, is_audio, context):
+    for _ in range(60):
+        await asyncio.sleep(5)
+        try:
+            async with httpx.AsyncClient() as client:
+                resp = await client.get(f"{BACKEND_URL}/api/download/status/{job_id}")
+            
+            status_data = resp.json()
+            status = status_data.get("status")
+            
+            if status == "ready":
+                size = status_data.get("file_size", 0)
+                size_mb = round(size / (1024*1024), 1)
+                link = f"{BACKEND_URL}/api/download/file/{job_id}"
 
-    logger.info("Created download job %s", job_id)
-    return {"success": True, "job_id": job_id, "status": "processing"}
-
-
-@app.post("/api/download/control/{job_id}")
-def control_download(job_id: str, request: DownloadControlRequest):
-    action = request.action.lower()
-    if action not in ("pause", "resume", "cancel"):
-        raise HTTPException(status_code=400, detail="Invalid download action.")
-
-    with jobs_condition:
-        job = jobs.get(job_id)
-        if not job:
-            raise HTTPException(status_code=404, detail="Download request not found or expired.")
-
-        if job["state"] in ("failed", "cancelled"):
-            return {"success": True, "status": job["state"]}
-
-        if action == "pause":
-            if job["state"] in ("queued", "processing"):
-                job["resume_event"].clear()
-                job["state"] = "paused"
-        elif action == "resume":
-            job["resume_event"].set()
-            if job["state"] == "paused":
-                job["state"] = "processing"
-        else:
-            job["cancel_event"].set()
-            job["resume_event"].set()
-            if job["state"] == "queued":
+                success_count, failed_count = update_daily_stats(True)
                 try:
-                    pending_jobs.remove(job_id)
-                except ValueError:
+                    await context.bot.send_message(
+                        chat_id=ADMIN_ID,
+                        text=f"✅ **نجاح تحميل فيديو!**\n"
+                             f"👤 المستخدم: {query.from_user.id}\n"
+                             f"📦 الحجم: {size_mb} ميجا\n"
+                             f"📊 اليوم: {success_count} نجاح، {failed_count} فشل."
+                    )
+                except Exception:
                     pass
-                job["state"] = "cancelled"
-            elif job["state"] != "sending":
-                job["state"] = "cancelled"
-            job["updated_at"] = time.time()
 
-        job["updated_at"] = time.time()
-        jobs_condition.notify_all()
-        return {"success": True, "status": job["state"]}
+                if size_mb <= 49:
+                    await query.edit_message_text(get_text(context, "sending"))
+                    try:
+                        async with httpx.AsyncClient() as client:
+                            file_resp = await client.get(link, follow_redirects=True)
+                            file_bytes = file_resp.content
+                            
+                            if is_audio:
+                                await query.message.reply_audio(
+                                    audio=io.BytesIO(file_bytes),
+                                    filename="audio.mp3",
+                                    caption=get_text(context, "here_is_audio"),
+                                    reply_markup=get_web_btn(context)
+                                )
+                            else:
+                                await query.message.reply_video(
+                                    video=io.BytesIO(file_bytes), 
+                                    caption=get_text(context, "here_is_video"),
+                                    reply_markup=get_web_btn(context)
+                                )
+                        await query.message.delete()
+                    except Exception as e:
+                        logging.error(f"Telegram upload failed: {e}")
+                        await query.edit_message_text(
+                            get_text(context, "ready", size_mb, link),
+                            reply_markup=get_web_btn(context),
+                            disable_web_page_preview=True
+                        )
+                else:
+                    await query.edit_message_text(
+                        get_text(context, "ready", size_mb, link),
+                        reply_markup=get_web_btn(context),
+                        disable_web_page_preview=True
+                    )
+                return
+            elif status == "failed":
+                success_count, failed_count = update_daily_stats(False)
+                await query.edit_message_text(get_text(context, "error_generic"))
+                return
+        except Exception:
+            continue
+    await query.edit_message_text(get_text(context, "error_generic"))
 
+def run_dummy_server():
+    class DummyHandler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"Bot is running!")
+    port = int(os.environ.get("PORT", 10000))
+    HTTPServer(('0.0.0.0', port), DummyHandler).serve_forever()
 
-@app.get("/api/download/status/{job_id}")
-def get_download_status(job_id: str):
-    with jobs_condition:
-        prune_old_jobs_locked()
-        job = jobs.get(job_id)
-        if not job:
-            raise HTTPException(status_code=404, detail="Download request not found or expired.")
+def main():
+    if not BOT_TOKEN:
+        print("Error: BOT_TOKEN is missing!")
+        return
+    application = Application.builder().token(BOT_TOKEN).build()
+    application.add_handler(CommandHandler("start", start))
+    application.add_handler(CommandHandler("lang", lang_command))
+    application.add_handler(CommandHandler("web", web_command))
+    application.add_handler(CommandHandler("stats", stats_command))
+    application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_url))
+    application.add_handler(CallbackQueryHandler(set_language, pattern="^lang_|^change_lang$"))
+    application.add_handler(CallbackQueryHandler(handle_quality))
+    
+    threading.Thread(target=run_dummy_server, daemon=True).start()
+    
+    print("Bot is starting...")
+    application.run_polling()
 
-        if job["state"] == "failed":
-            return {
-                "success": False,
-                "status": "failed",
-                "detail": job["error"] or "Download failed."
-            }
-        if job["state"] == "cancelled":
-            return {"success": False, "status": "cancelled"}
-        if job["state"] == "paused":
-            return {"success": True, "status": "paused"}
-        if job["state"] == "ready":
-            return {"success": True, "status": "ready", "file_size": job["file_size"]}
-
-        return {"success": True, "status": "processing"}
-
-
-@app.get("/api/download/file/{job_id}")
-def get_download_file(job_id: str):
-    with jobs_condition:
-        job = jobs.get(job_id)
-        if not job:
-            raise HTTPException(status_code=404, detail="Download request not found or expired.")
-        if job["state"] != "ready" or not job["filepath"]:
-            raise HTTPException(status_code=409, detail="The video is not ready yet.")
-
-        filepath = job["filepath"]
-        filename = job["filename"]
-        temp_dir = job["temp_dir"]
-        job["state"] = "sending"
-        job["updated_at"] = time.time()
-
-    def finish_file_delivery():
-        time.sleep(600)
-        shutil.rmtree(temp_dir, ignore_errors=True)
-        with jobs_condition:
-            jobs.pop(job_id, None)
-            jobs_condition.notify_all()
-
-    return FileResponse(
-        path=filepath,
-        filename=filename,
-        media_type="application/octet-stream",
-        background=BackgroundTask(finish_file_delivery)
-)
+if __name__ == "__main__":
+    main()
