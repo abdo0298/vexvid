@@ -290,8 +290,12 @@ async def handle_url(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
         context.user_data["url"] = url
         
+        qualities = data.get("available_qualities", [])
+        if len(qualities) > 1:
+            qualities = qualities[1:]  # حذف أعلى جودة
+        
         keyboard = []
-        for q in data.get("available_qualities", []):
+        for q in qualities:
             size_mb = round(q['size_bytes'] / (1024*1024), 1) if q.get('size_bytes') else "?"
             btn_text = get_text(context, "video_btn", q['label'], size_mb)
             callback_data = f"dl_v_{q['value']}_{q['source_height']}"
