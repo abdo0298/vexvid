@@ -391,6 +391,7 @@ async def monitor_job(query, job_id, is_audio, context):
 
                 if size_mb <= 49:
                     await query.edit_message_text(get_text(context, "sending"))
+                    await asyncio.sleep(5)  # انتظار 5 ثوانٍ للتأكد من جاهزية الملف
                     try:
                         async with httpx.AsyncClient() as client:
                             file_resp = await client.get(link, follow_redirects=True)
