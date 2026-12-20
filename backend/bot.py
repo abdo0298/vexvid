@@ -391,7 +391,7 @@ async def monitor_job(query, job_id, is_audio, context):
 
                 if size_mb <= 49:
                     await query.edit_message_text(get_text(context, "sending"))
-                    for _ in range(6):
+                    for _ in range(2):
                         await asyncio.sleep(5)
                         try:
                             async with httpx.AsyncClient() as client:
