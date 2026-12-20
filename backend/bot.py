@@ -292,7 +292,7 @@ async def handle_url(update: Update, context: ContextTypes.DEFAULT_TYPE):
         
         qualities = data.get("available_qualities", [])
         if len(qualities) > 1:
-            qualities = qualities[1:]  # حذف أعلى جودة
+            qualities = qualities[1:]
         
         keyboard = []
         for q in qualities:
@@ -391,7 +391,15 @@ async def monitor_job(query, job_id, is_audio, context):
 
                 if size_mb <= 49:
                     await query.edit_message_text(get_text(context, "sending"))
-                    await asyncio.sleep(5)  # انتظار 5 ثوانٍ للتأكد من جاهزية الملف
+                    for _ in range(6):
+                        await asyncio.sleep(5)
+                        try:
+                            async with httpx.AsyncClient() as client:
+                                check = await client.head(link)
+                                if check.status_code == 200:
+                                    break
+                        except Exception:
+                            pass
                     try:
                         async with httpx.AsyncClient() as client:
                             file_resp = await client.get(link, follow_redirects=True)
