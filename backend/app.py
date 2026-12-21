@@ -143,7 +143,6 @@ def yt_progress_hook(job_id, status):
 
 
 def get_video_info(url):
-    # تنظيف روابط تيك توك المعقدة
     if "tiktok.com" in url:
         match = re.search(r'/v/(\d+)', url)
         if match:
@@ -151,7 +150,6 @@ def get_video_info(url):
             url = f"https://www.tiktok.com/@user/video/{video_id}"
             logger.info(f"Cleaned TikTok URL to: {url}")
     
-    # تنظيف روابط إنستغرام وفيسبوك من المتغيرات الطويلة
     if "instagram.com" in url or "facebook.com" in url:
         try:
             parsed = urlparse(url)
@@ -307,15 +305,35 @@ def perform_download(job_id, payload):
             wait_until_resumed(job_id)
             ydl.extract_info(url, download=True)
 
-        wait_until_resumed(job_id)
-        files = [
-            path for path in glob.glob(os.path.join(temp_dir, "*"))
-            if os.path.isfile(path) and not path.endswith((".part", ".ytdl"))
-        ]
-        if not files:
-            raise Exception("Downloaded file not found")
+        # ⬇️⬇️⬇️ الحل الجذري: التحقق الفعلي من اكتمال الملف ⬇️⬇️⬇️
+        # ننتظر حتى يظهر ملف mp4 نهائي بحجم أكبر من 0 (وليس ملفاً مؤقتاً)
+        final_file = None
+        for _ in range(30):  # 30 ثانية كحد أقصى
+            candidates = [
+                path for path in glob.glob(os.path.join(temp_dir, "*"))
+                if os.path.isfile(path) 
+                and not path.endswith((".part", ".ytdl", ".m4a", ".mp3", ".webm"))
+                and path.endswith(".mp4")
+            ]
+            if candidates:
+                largest = max(candidates, key=os.path.getsize)
+                if os.path.getsize(largest) > 0:
+                    final_file = largest
+                    break
+            time.sleep(1)
+        # ⬆️⬆️⬆️ نهاية التحقق الفعلي ⬆️⬆️⬆️
 
-        filepath = max(files, key=os.path.getsize)
+        if not final_file:
+            # إذا لم نجد ملف mp4، نأخذ أكبر ملف غير مؤقت
+            files = [
+                path for path in glob.glob(os.path.join(temp_dir, "*"))
+                if os.path.isfile(path) and not path.endswith((".part", ".ytdl"))
+            ]
+            if not files:
+                raise Exception("Downloaded file not found")
+            final_file = max(files, key=os.path.getsize)
+
+        filepath = final_file
         file_size = os.path.getsize(filepath)
         if file_size == 0 or file_size > MAX_FILE_SIZE:
             raise Exception("Invalid downloaded file size")
