@@ -18,7 +18,6 @@ BACKEND_URL = "https://vexvid.onrender.com"
 WELCOME_BANNER_URL = "https://i.ibb.co/q39jb2h1/file-00000000dcfc82108b858ee4a09b6980.png"
 WEBSITE_URL = "https://vexvid.pages.dev/?utm_source=chatgpt.com"
 
-# ⚠️ ضع رقمك (ID) هنا
 ADMIN_ID = 5464176148 
 
 STATS_FILE = "user_stats.json"
@@ -83,11 +82,20 @@ TEXTS = {
         "error_size": "❌ عذراً، حجم الفيديو يتجاوز 200 ميجابايت.",
         "error_generic": "❌ حدث خطأ. تأكد من الرابط أو حاول لاحقاً.",
         "error_tiktok_short": "❌ عذراً، هذا الرابط المختصر محمي من تيك توك.\n\n💡 **كيف تحصل على الرابط الصحيح؟**\nافتح الفيديو في تطبيق تيك توك، واضغط على (مشاركة) ثم (نسخ الرابط)، وأرسل الرابط الطويل الذي يبدأ بـ `www.tiktok.com/@...`",
+        "error_maintenance": "🙏 **نعتذر عن الإزعاج**\n\nعزيزي المستخدم، نعمل حالياً على تحسين خدمة التحميل من **فيسبوك** و**بينترست**، وهي غير متاحة مؤقتاً بسبب تحديثات تقنية.\n\n✅ **ولكن يمكنك الآن التحميل بكل سهولة من:**\n🎵 تيك توك | 🐦 تويتر (X) | 📸 إنستغرام\n\nنعدك بعودة فيسبوك وبينترست قريباً جداً. شكراً لتفهمك! 💙",
         "video_btn": "🎬 فيديو {} (~{}MB)",
         "audio_btn": "🎵 صوت فقط (MP3)",
         "website_msg": "🌐 **زيارة الموقع**\n\nاضغط على الزر أدناه للانتقال إلى موقعنا الرسمي وتجربة مميزة:",
         "visit_btn": "🌐 زيارة VexVid",
-        "choose_lang": "👋 Choose your language | اختر لغتك"
+        "choose_lang": "👋 Choose your language | اختر لغتك",
+        "rate_question": "⭐ كيف تقيّم تجربة التنزيل اليوم؟",
+        "rate_5": "⭐⭐⭐⭐⭐ ممتازة",
+        "rate_3": "⭐⭐⭐ جيدة",
+        "rate_1": "⭐ سيئة",
+        "rate_thanks_5": "✅ شكراً لتقييمك! نتمنى لك تجربة ممتازة.",
+        "rate_thanks_3": "✅ شكراً لتقييمك! سنعمل على تحسين الخدمة.",
+        "rate_thanks_1": "❌ نأسف لسماع ذلك. يرجى كتابة سبب عدم رضاك وسنعمل على تحسين الخدمة.",
+        "rate_feedback_prompt": "📝 اكتب شكواك أو سبب عدم رضاك:"
     },
     "en": {
         "welcome": "👋 **Welcome to VexVid!**\n\nI am your fast bot to download videos without watermarks from:\n🎵 TikTok | 📘 Facebook | 📸 Instagram | 🐦 Twitter | 📌 Pinterest\n\n**⚙️ What can I do?**\nDownload videos in your preferred quality, or extract audio (MP3).\n\n⚠️ **Important Note:**\nMaximum video size is **200 MB**.\nIf the video is larger than 50 MB, I will send you a direct link.\n\n🚀 **Send me the video link now to start!**",
@@ -104,11 +112,20 @@ TEXTS = {
         "error_size": "❌ Sorry, the video exceeds 200 MB.",
         "error_generic": "❌ An error occurred. Check the link or try again later.",
         "error_tiktok_short": "❌ Sorry, this short link is protected by TikTok.\n\n💡 **How to get the correct link?**\nOpen the video in the TikTok app, click (Share) then (Copy link), and send the long link starting with `www.tiktok.com/@...`",
+        "error_maintenance": "🙏 **We apologize for the inconvenience**\n\nDear user, we are currently improving our download service for **Facebook** and **Pinterest**, which are temporarily unavailable due to technical updates.\n\n✅ **But you can now download easily from:**\n🎵 TikTok | 🐦 Twitter (X) | 📸 Instagram\n\nWe promise to bring back Facebook and Pinterest very soon. Thank you for your understanding! 💙",
         "video_btn": "🎬 Video {} (~{}MB)",
         "audio_btn": "🎵 Audio only (MP3)",
         "website_msg": "🌐 **Visit Website**\n\nClick the button below to visit our official website:",
         "visit_btn": "🌐 Visit VexVid",
-        "choose_lang": "👋 Choose your language | اختر لغتك"
+        "choose_lang": "👋 Choose your language | اختر لغتك",
+        "rate_question": "⭐ How would you rate your download experience today?",
+        "rate_5": "⭐⭐⭐⭐⭐ Excellent",
+        "rate_3": "⭐⭐⭐ Good",
+        "rate_1": "⭐ Bad",
+        "rate_thanks_5": "✅ Thank you for your feedback! Enjoy.",
+        "rate_thanks_3": "✅ Thank you for your feedback! We'll improve the service.",
+        "rate_thanks_1": "❌ We're sorry to hear that. Please tell us the reason and we'll improve.",
+        "rate_feedback_prompt": "📝 Please write your complaint or reason for dissatisfaction:"
     }
 }
 
@@ -119,15 +136,17 @@ def get_text(context, key, *args):
         return text.format(*args)
     return text
 
-def get_web_btn(context):
-    return InlineKeyboardMarkup([
-        [InlineKeyboardButton(get_text(context, "visit_btn"), url=WEBSITE_URL)]
-    ])
-
 def get_lang_btn():
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("🇬🇧 English", callback_data="lang_en")],
         [InlineKeyboardButton("🇸🇦 العربية", callback_data="lang_ar")]
+    ])
+
+def get_rating_btn(context):
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton(get_text(context, "rate_5"), callback_data="rate_5")],
+        [InlineKeyboardButton(get_text(context, "rate_3"), callback_data="rate_3")],
+        [InlineKeyboardButton(get_text(context, "rate_1"), callback_data="rate_1")]
     ])
 
 async def delete_last_bot_msg(update, context):
@@ -207,7 +226,7 @@ async def web_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await delete_last_bot_msg(update, context)
     await update.message.reply_text(
         get_text(context, "website_msg"),
-        reply_markup=get_web_btn(context),
+        reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(get_text(context, "visit_btn"), url=WEBSITE_URL)]]),
         parse_mode="Markdown"
     )
 
@@ -246,6 +265,14 @@ async def handle_url(update: Update, context: ContextTypes.DEFAULT_TYPE):
     original_url = update.message.text.strip()
     if not original_url.startswith("http"):
         await update.message.reply_text(get_text(context, "error_url"))
+        return
+
+    # التحقق من فيسبوك وبينترست (صيانة)
+    if "facebook.com" in original_url or "fb.watch" in original_url or "pinterest.com" in original_url or "pin.it" in original_url:
+        await update.message.reply_text(
+            get_text(context, "error_maintenance"),
+            parse_mode="Markdown"
+        )
         return
 
     url = original_url
@@ -409,27 +436,28 @@ async def monitor_job(query, job_id, is_audio, context):
                                 await query.message.reply_audio(
                                     audio=io.BytesIO(file_bytes),
                                     filename="audio.mp3",
-                                    caption=get_text(context, "here_is_audio"),
-                                    reply_markup=get_web_btn(context)
+                                    caption=get_text(context, "here_is_audio")
                                 )
                             else:
                                 await query.message.reply_video(
                                     video=io.BytesIO(file_bytes), 
-                                    caption=get_text(context, "here_is_video"),
-                                    reply_markup=get_web_btn(context)
+                                    caption=get_text(context, "here_is_video")
                                 )
                         await query.message.delete()
+                        # إرسال سؤال التقييم بالنجوم
+                        await query.message.reply_text(
+                            get_text(context, "rate_question"),
+                            reply_markup=get_rating_btn(context)
+                        )
                     except Exception as e:
                         logging.error(f"Telegram upload failed: {e}")
                         await query.edit_message_text(
                             get_text(context, "ready", size_mb, link),
-                            reply_markup=get_web_btn(context),
                             disable_web_page_preview=True
                         )
                 else:
                     await query.edit_message_text(
                         get_text(context, "ready", size_mb, link),
-                        reply_markup=get_web_btn(context),
                         disable_web_page_preview=True
                     )
                 return
@@ -440,6 +468,63 @@ async def monitor_job(query, job_id, is_audio, context):
         except Exception:
             continue
     await query.edit_message_text(get_text(context, "error_generic"))
+
+async def handle_rating(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+    
+    if query.data == "rate_5":
+        try:
+            await context.bot.send_message(
+                chat_id=ADMIN_ID,
+                text=f"⭐⭐⭐⭐⭐ **تقييم ممتاز!**\n"
+                     f"👤 المستخدم: {query.from_user.id}\n"
+                     f"✅ العميل راضٍ جداً عن تجربة التنزيل."
+            )
+        except Exception:
+            pass
+        await query.edit_message_text(get_text(context, "rate_thanks_5"))
+    
+    elif query.data == "rate_3":
+        try:
+            await context.bot.send_message(
+                chat_id=ADMIN_ID,
+                text=f"⭐⭐⭐ **تقييم جيد**\n"
+                     f"👤 المستخدم: {query.from_user.id}\n"
+                     f"✅ العميل راضٍ بشكل متوسط."
+            )
+        except Exception:
+            pass
+        await query.edit_message_text(get_text(context, "rate_thanks_3"))
+    
+    elif query.data == "rate_1":
+        try:
+            await context.bot.send_message(
+                chat_id=ADMIN_ID,
+                text=f"⭐ **تقييم سيء!**\n"
+                     f"👤 المستخدم: {query.from_user.id}\n"
+                     f"❌ العميل غير راضٍ عن تجربة التنزيل."
+            )
+        except Exception:
+            pass
+        await query.edit_message_text(get_text(context, "rate_thanks_1"))
+        context.user_data["awaiting_complaint"] = True
+        await query.message.reply_text(get_text(context, "rate_feedback_prompt"))
+
+async def handle_complaint(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if context.user_data.get("awaiting_complaint"):
+        complaint_text = update.message.text
+        try:
+            await context.bot.send_message(
+                chat_id=ADMIN_ID,
+                text=f"📝 **شكوى جديدة!**\n"
+                     f"👤 المستخدم: {update.effective_user.id}\n"
+                     f"💬 السبب: {complaint_text}"
+            )
+        except Exception:
+            pass
+        context.user_data["awaiting_complaint"] = False
+        await update.message.reply_text("✅ شكراً لك. تم إرسال شكواك للمطور.")
 
 def run_dummy_server():
     class DummyHandler(BaseHTTPRequestHandler):
@@ -461,7 +546,9 @@ def main():
     application.add_handler(CommandHandler("stats", stats_command))
     application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_url))
     application.add_handler(CallbackQueryHandler(set_language, pattern="^lang_|^change_lang$"))
+    application.add_handler(CallbackQueryHandler(handle_rating, pattern="^rate_"))
     application.add_handler(CallbackQueryHandler(handle_quality))
+    application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_complaint))
     
     threading.Thread(target=run_dummy_server, daemon=True).start()
     
