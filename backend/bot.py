@@ -95,7 +95,8 @@ TEXTS = {
         "rate_thanks_5": "✅ شكراً لتقييمك! نتمنى لك تجربة ممتازة.",
         "rate_thanks_3": "✅ شكراً لتقييمك! سنعمل على تحسين الخدمة.",
         "rate_thanks_1": "❌ نأسف لسماع ذلك. يرجى كتابة سبب عدم رضاك وسنعمل على تحسين الخدمة.",
-        "rate_feedback_prompt": "📝 اكتب شكواك أو سبب عدم رضاك:"
+        "rate_feedback_prompt": "📝 اكتب شكواك أو سبب عدم رضاك:",
+        "complaint_thanks": "✅ شكراً لك على تقديم شكواك.\n\nنحن نأسف لسماع ذلك، وسنعمل جاهدين على حل المشكلة لتحسين تجربة التنزيل في المرة القادمة.\n\n💙 شكراً لتفهمك."
     },
     "en": {
         "welcome": "👋 **Welcome to VexVid!**\n\nI am your fast bot to download videos without watermarks from:\n🎵 TikTok | 📘 Facebook | 📸 Instagram | 🐦 Twitter | 📌 Pinterest\n\n**⚙️ What can I do?**\nDownload videos in your preferred quality, or extract audio (MP3).\n\n⚠️ **Important Note:**\nMaximum video size is **200 MB**.\nIf the video is larger than 50 MB, I will send you a direct link.\n\n🚀 **Send me the video link now to start!**",
@@ -125,7 +126,8 @@ TEXTS = {
         "rate_thanks_5": "✅ Thank you for your feedback! Enjoy.",
         "rate_thanks_3": "✅ Thank you for your feedback! We'll improve the service.",
         "rate_thanks_1": "❌ We're sorry to hear that. Please tell us the reason and we'll improve.",
-        "rate_feedback_prompt": "📝 Please write your complaint or reason for dissatisfaction:"
+        "rate_feedback_prompt": "📝 Please write your complaint or reason for dissatisfaction:",
+        "complaint_thanks": "✅ Thank you for submitting your complaint.\n\nWe are sorry to hear that, and we will work hard to fix the issue for a better download experience next time.\n\n💙 Thank you for your understanding."
     }
 }
 
@@ -258,6 +260,12 @@ async def set_language(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data["last_bot_msg_id"] = msg.message_id
 
 async def handle_url(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    # ⬇️⬇️⬇️ إصلاح مشكلة الشكوى: التحقق أولاً ⬇️⬇️⬇️
+    if context.user_data.get("awaiting_complaint"):
+        await handle_complaint(update, context)
+        return
+    # ⬆️⬆️⬆️ إصلاح مشكلة الشكوى ⬆️⬆️⬆️
+
     user_id = update.effective_user.id
     await delete_last_bot_msg(update, context)
     await asyncio.sleep(0.5)
@@ -267,7 +275,6 @@ async def handle_url(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text(get_text(context, "error_url"))
         return
 
-    # التحقق من فيسبوك وبينترست (صيانة)
     if "facebook.com" in original_url or "fb.watch" in original_url or "pinterest.com" in original_url or "pin.it" in original_url:
         await update.message.reply_text(
             get_text(context, "error_maintenance"),
@@ -444,7 +451,6 @@ async def monitor_job(query, job_id, is_audio, context):
                                     caption=get_text(context, "here_is_video")
                                 )
                         await query.message.delete()
-                        # إرسال سؤال التقييم بالنجوم
                         await query.message.reply_text(
                             get_text(context, "rate_question"),
                             reply_markup=get_rating_btn(context)
@@ -524,7 +530,8 @@ async def handle_complaint(update: Update, context: ContextTypes.DEFAULT_TYPE):
         except Exception:
             pass
         context.user_data["awaiting_complaint"] = False
-        await update.message.reply_text("✅ شكراً لك. تم إرسال شكواك للمطور.")
+        # ⬇️⬇️⬇️ رسالة الشكر الاحترافية ⬇️⬇️⬇️
+        await update.message.reply_text(get_text(context, "complaint_thanks"))
 
 def run_dummy_server():
     class DummyHandler(BaseHTTPRequestHandler):
