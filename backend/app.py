@@ -143,6 +143,7 @@ def yt_progress_hook(job_id, status):
 
 
 def get_video_info(url):
+    # تنظيف روابط تيك توك المعقدة
     if "tiktok.com" in url:
         match = re.search(r'/v/(\d+)', url)
         if match:
@@ -150,6 +151,7 @@ def get_video_info(url):
             url = f"https://www.tiktok.com/@user/video/{video_id}"
             logger.info(f"Cleaned TikTok URL to: {url}")
     
+    # تنظيف روابط إنستغرام وفيسبوك من المتغيرات الطويلة
     if "instagram.com" in url or "facebook.com" in url:
         try:
             parsed = urlparse(url)
@@ -304,18 +306,6 @@ def perform_download(job_id, payload):
         with yt_dlp.YoutubeDL(options) as ydl:
             wait_until_resumed(job_id)
             ydl.extract_info(url, download=True)
-
-        # انتظار ذكي: ننتظر حتى يظهر ملف الفيديو النهائي (وليس المؤقت أو الصوت المنفصل)
-        for _ in range(15):
-            files = [
-                path for path in glob.glob(os.path.join(temp_dir, "*"))
-                if os.path.isfile(path) and not path.endswith((".part", ".ytdl", ".m4a", ".mp3"))
-            ]
-            if files:
-                filepath = max(files, key=os.path.getsize)
-                if os.path.getsize(filepath) > 0:
-                    break
-            time.sleep(1)
 
         wait_until_resumed(job_id)
         files = [
