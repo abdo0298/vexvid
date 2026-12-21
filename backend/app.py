@@ -305,11 +305,11 @@ def perform_download(job_id, payload):
             wait_until_resumed(job_id)
             ydl.extract_info(url, download=True)
 
-        # انتظار ذكي: نحاول لمدة تصل إلى 15 ثانية للتأكد من أن الملف النهائي قد اكتمل
+        # انتظار ذكي: ننتظر حتى يظهر ملف الفيديو النهائي (وليس المؤقت أو الصوت المنفصل)
         for _ in range(15):
             files = [
                 path for path in glob.glob(os.path.join(temp_dir, "*"))
-                if os.path.isfile(path) and not path.endswith((".part", ".ytdl"))
+                if os.path.isfile(path) and not path.endswith((".part", ".ytdl", ".m4a", ".mp3"))
             ]
             if files:
                 filepath = max(files, key=os.path.getsize)
