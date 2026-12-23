@@ -260,11 +260,9 @@ async def set_language(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data["last_bot_msg_id"] = msg.message_id
 
 async def handle_url(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    # ⬇️⬇️⬇️ إصلاح مشكلة الشكوى: التحقق أولاً ⬇️⬇️⬇️
     if context.user_data.get("awaiting_complaint"):
         await handle_complaint(update, context)
         return
-    # ⬆️⬆️⬆️ إصلاح مشكلة الشكوى ⬆️⬆️⬆️
 
     user_id = update.effective_user.id
     await delete_last_bot_msg(update, context)
@@ -425,15 +423,8 @@ async def monitor_job(query, job_id, is_audio, context):
 
                 if size_mb <= 49:
                     await query.edit_message_text(get_text(context, "sending"))
-                    for _ in range(2):
-                        await asyncio.sleep(5)
-                        try:
-                            async with httpx.AsyncClient() as client:
-                                check = await client.head(link)
-                                if check.status_code == 200:
-                                    break
-                        except Exception:
-                            pass
+                    # ⬇️⬇️⬇️ إلغاء الانتظار الطويل: نحاول تحميل الفيديو مباشرة ⬇️⬇️⬇️
+                    await asyncio.sleep(2)  # انتظار ثانيتين فقط
                     try:
                         async with httpx.AsyncClient() as client:
                             file_resp = await client.get(link, follow_redirects=True)
@@ -446,10 +437,25 @@ async def monitor_job(query, job_id, is_audio, context):
                                     caption=get_text(context, "here_is_audio")
                                 )
                             else:
-                                await query.message.reply_video(
-                                    video=io.BytesIO(file_bytes), 
-                                    caption=get_text(context, "here_is_video")
-                                )
+                                # ⬇️⬇️⬇️ محاولة إرسال الفيديو مرتين، وإذا فشل يرسله كمستند ⬇️⬇️⬇️
+                                try:
+                                    await query.message.reply_video(
+                                        video=io.BytesIO(file_bytes), 
+                                        caption=get_text(context, "here_is_video")
+                                    )
+                                except Exception:
+                                    await asyncio.sleep(2)
+                                    try:
+                                        await query.message.reply_video(
+                                            video=io.BytesIO(file_bytes), 
+                                            caption=get_text(context, "here_is_video")
+                                        )
+                                    except Exception:
+                                        await query.message.reply_document(
+                                            document=io.BytesIO(file_bytes), 
+                                            filename="video.mp4",
+                                            caption=get_text(context, "here_is_video")
+                                        )
                         await query.message.delete()
                         await query.message.reply_text(
                             get_text(context, "rate_question"),
@@ -530,7 +536,6 @@ async def handle_complaint(update: Update, context: ContextTypes.DEFAULT_TYPE):
         except Exception:
             pass
         context.user_data["awaiting_complaint"] = False
-        # ⬇️⬇️⬇️ رسالة الشكر الاحترافية ⬇️⬇️⬇️
         await update.message.reply_text(get_text(context, "complaint_thanks"))
 
 def run_dummy_server():
